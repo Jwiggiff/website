@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 const cache = new Map();
+export const freshPaint = () => cache.clear();
 export function paint(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (!cache.has(key))

@@ -1,74 +1,31 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
-import { createDesk, SCREEN } from "./desk.js";
+import { createDesk } from "./desk.js";
 import { createJosh } from "./josh.js";
-import { clamp, damp, lerp } from "./kit.js";
+import { clamp, damp, freshPaint, lerp } from "./kit.js";
+import { dress, looks } from "./looks.js";
+import { sculpt } from "./sdf.js";
 import { createDesktop } from "./wallpaper.js";
 
 const FOV = 30;
-const VOID = "#08080e";
 
 // The whole move. The camera orbits `target` from azimuth `az` (0 is straight
 // behind him, positive is his right) and elevation `el`, far enough back to fit
 // a `size` of [width, height] on any screen shape. `narrow` is a tighter width
 // for portrait screens, where the edges of the desk can fall away.
-const START = { target: [0, 1.16, 0.08], az: 0.72, el: Math.PI / 4, size: [4.9, 3.75] };
+const START = { target: [0, 1.16, 0.08], az: 0.72, el: 0.56, size: [6.9, 5.2], narrow: 5.5 };
 const END = { target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15 };
 
-function light(scene) {
-  RectAreaLightUniformsLib.init();
-  scene.background = new THREE.Color(VOID);
-
-  // Soft key from high on the right; the only light that has to explain shapes.
-  const key = new THREE.SpotLight("#ffe9d6", 150, 14, 0.5, 1, 1.7);
-  key.position.set(2.6, 5.8, 3.0);
-  key.target.position.set(0.1, 0.9, 0.1);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.camera.near = 2;
-  key.shadow.camera.far = 12;
-  key.shadow.bias = -0.0003;
-  key.shadow.normalBias = 0.03;
-  key.shadow.radius = 5;
-
-  // Light bar on top of the monitor
-  const bar = new THREE.SpotLight("#ffdcae", 7, 3, 1.15, 0.8, 1.5);
-  bar.position.set(-0.1, SCREEN.y + SCREEN.h / 2 + 0.06, SCREEN.z + 0.12);
-  bar.target.position.set(-0.1, 1, 0.15);
-
-  // The screen itself
-  const screen = new THREE.RectAreaLight("#8b90ff", 3.6, SCREEN.w, SCREEN.h);
-  screen.position.set(0, SCREEN.y, SCREEN.z + 0.02);
-  screen.lookAt(0, SCREEN.y - 0.25, 3);
-
-  // Coloured edges, so dark things separate from the dark
-  const violet = new THREE.DirectionalLight("#8a6bff", 1.9);
-  violet.position.set(-4, 3, -4);
-  const blue = new THREE.DirectionalLight("#4f8dff", 1.0);
-  blue.position.set(5, 2, -3);
-  scene.add(key, key.target, bar, bar.target, screen, violet, blue, new THREE.HemisphereLight("#8f97d8", "#2a2036", 0.55));
-
-  // No room, just a pool of light that dissolves into nothing.
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(5, 96), new THREE.MeshStandardMaterial({ color: "#3a3850", roughness: 0.95, transparent: true, envMapIntensity: 0 }));
-  floor.material.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFloor;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFloor = position.xy;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vFloor;")
-      .replace("#include <opaque_fragment>", "diffuseColor.a = pow(1.0 - smoothstep(0.6, 3.6, length(vFloor)), 1.6);\n#include <opaque_fragment>");
-  };
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.z = 0.3;
-  floor.receiveShadow = true;
-  scene.add(floor);
-}
-
-export async function createScene(canvas) {
+export async function createScene(canvas, lookName) {
+  const look = looks[lookName];
+  freshPaint();
+  sculpt.coarseness = look.coarseness ?? 1;
   // Canvas textures need the font before they're painted.
   await Promise.all(["300", "600", "italic 800"].map((w) => document.fonts.load(`${w} 20px "Onest Variable"`))).catch(() => {});
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !look.pixel, powerPreference: "high-performance" });
+  renderer.toneMapping = look.ink || look.pixel ? THREE.NoToneMapping : THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   let ratio = Math.min(devicePixelRatio, 2);
@@ -76,9 +33,7 @@ export async function createScene(canvas) {
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.16;
   pmrem.dispose();
-  light(scene);
 
   const desktop = createDesktop();
   const desk = createDesk(desktop.texture);
@@ -86,6 +41,7 @@ export async function createScene(canvas) {
   josh.root.position.z = 1.03;
   josh.root.rotation.y = Math.PI;
   scene.add(desk.root, josh.root);
+  const paintFrame = dress(renderer, scene, look);
 
   /* ---------- Camera ---------- */
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
@@ -133,6 +89,7 @@ export async function createScene(canvas) {
     o.stop(t + 0.23);
   };
   const onClick = (e) => {
+    if (e.target.closest?.("button")) return;
     const duck = duckAt(e);
     if (!duck) return;
     duck.hop();
@@ -151,7 +108,7 @@ export async function createScene(canvas) {
     place(u);
     desk.update(time, dt, josh.update(time, dt));
     desktop.update(time);
-    renderer.render(scene, camera);
+    paintFrame(camera, ratio);
   };
   const loop = (now) => {
     raf = requestAnimationFrame(loop);
@@ -175,7 +132,7 @@ export async function createScene(canvas) {
   step(0);
   raf = requestAnimationFrame(loop);
   // For poking at the scene from the console while developing
-  if (import.meta.env.DEV) window.desk = { THREE, scene, camera, renderer, stop: () => cancelAnimationFrame(raf) };
+  if (import.meta.env.DEV) window.desk = { scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return () => {
     cancelAnimationFrame(raf);
@@ -183,5 +140,6 @@ export async function createScene(canvas) {
     removeEventListener("click", onClick);
     removeEventListener("pointermove", onMove);
     renderer.dispose();
+    renderer.forceContextLoss();
   };
 }

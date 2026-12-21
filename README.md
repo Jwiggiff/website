@@ -3,6 +3,9 @@
 Me at my desk, in the dark, in 3D. It opens looking down from behind my right
 shoulder, and scrolling brings the camera in over it. Click the ducks.
 
+A style picker sits at the bottom while the look is being chosen: `src/looks.js`
+lists the options and `src/scene/looks.js` defines them.
+
 Built with three.js, React and Vite. Everything is modelled in code, so there
 are no 3D files to export.
 

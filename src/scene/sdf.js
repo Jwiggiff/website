@@ -38,6 +38,7 @@ export const smax = (a, b, k) => -smin(-a, -b, k);
  * @param tint   optional (x, y, z, color) => void, per-vertex colour
  */
 export function sculpt(sdf, min, max, step, tint) {
+  step *= sculpt.coarseness;
   const n = [0, 1, 2].map((i) => Math.ceil((max[i] - min[i]) / step) + 1);
   const [nx, ny, nz] = n;
   const field = new Float32Array(nx * ny * nz);
@@ -123,6 +124,9 @@ export function sculpt(sdf, min, max, step, tint) {
   geo.setIndex(idx);
   return geo;
 }
+
+// Above 1, everything comes out chunkier. Set before building.
+sculpt.coarseness = 1;
 
 // Walk along a ray until it touches the shape; used to stick features on a face.
 export function touch(sdf, origin, dir) {

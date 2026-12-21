@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ball, box, canvasTexture, clamp, cyl, group, lathe, mesh, paint, random, tube } from "./kit.js";
+import { ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
 
 export const TOP = 1;
 const BLACK = paint("#1b1b21", { roughness: 0.55 });
@@ -81,13 +82,6 @@ function createMonitor(texture) {
   const led = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.008, 0.02), new THREE.MeshBasicMaterial({ color: "#ffe9c4", toneMapped: false }));
   led.position.set(-0.12, h / 2 + 0.053, 0.044);
   root.add(screen, bar, led, box(0.13, 0.08, 0.09, BLACK, -0.12, h / 2 + 0.075, 0.0, 0.012));
-  // Webcam
-  const lens = cyl(0.03, 0.03, 0.02, paint("#0b0b10", { roughness: 0.1 }), 0, 0, 0.045);
-  const iris = cyl(0.043, 0.043, 0.012, "#34343e", 0, 0, 0.042);
-  lens.rotation.x = iris.rotation.x = Math.PI / 2;
-  const cam = group(box(0.3, 0.1, 0.08, BLACK, 0, 0, 0, 0.038), iris, lens, box(0.09, 0.06, 0.07, BLACK, 0, -0.07, 0, 0.015));
-  cam.position.set(0.72, h / 2 + 0.135, 0.02);
-  root.add(cam);
   root.position.set(0, SCREEN.y, SCREEN.z);
   const pole = group(cyl(0.032, 0.032, 0.75, BLACK, 0.45, TOP + 0.37, -0.82), cyl(0.12, 0.13, 0.025, BLACK, 0.45, TOP + 0.012, -0.82), box(0.62, 0.06, 0.05, BLACK, 0.2, SCREEN.y - 0.05, -0.8, 0.02), box(0.14, 0.14, 0.16, BLACK, 0, SCREEN.y - 0.05, -0.72, 0.01));
   return group(root, pole);
@@ -181,18 +175,30 @@ function createKeyboard() {
   };
 }
 
+// MX Master 3: a tall hump leaning away from the thumb, a wing for the thumb to
+// rest on, and two steel wheels. Front is -z.
+const mouseSdf = (x, y, z) => {
+  const slope = y + x * 0.28;
+  let d = ellipsoid(x, slope, z, 0.004, 0, 0.03, 0.066, 0.08, 0.108);
+  d = smin(d, ellipsoid(x, slope, z, 0.006, 0.0, -0.045, 0.054, 0.056, 0.085), 0.05);
+  d = smax(d, -ellipsoid(x, y, z, -0.1, 0.056, 0.0, 0.04, 0.03, 0.09), 0.02); // thumb scoop
+  d = smin(d, ellipsoid(x, y, z, -0.05, 0.006, 0.035, 0.052, 0.016, 0.075), 0.024); // wing
+  return smax(d, -y, 0.008);
+};
+
 function createMouse() {
-  const shell = mesh(new THREE.SphereGeometry(1, 36, 24), BLACK, 0, 0.012, 0);
-  shell.scale.set(0.072, 0.066, 0.115);
-  const thumb = mesh(new THREE.SphereGeometry(1, 24, 16), paint("#26262e", { roughness: 0.8 }), -0.05, 0.008, 0.02);
-  thumb.scale.set(0.045, 0.026, 0.08);
-  const wheel = cyl(0.017, 0.017, 0.014, "#55555f", 0, 0.062, -0.058);
+  const steel = paint("#c9ccd4", { roughness: 0.25, metalness: 0.75 });
+  const shell = mesh(sculpt(mouseSdf, [-0.13, -0.015, -0.14], [0.09, 0.115, 0.16], 0.0052), paint("#4a4b52", { roughness: 0.75, vertexColors: true }));
+  const wheel = cyl(0.024, 0.024, 0.014, steel, 0.004, 0.044, -0.082);
   wheel.rotation.z = Math.PI / 2;
-  const seam = box(0.003, 0.004, 0.085, "#0c0c10", 0, 0.068, -0.045, 0.001);
-  seam.rotation.x = -0.45;
-  const root = group(shell, thumb, wheel, seam);
-  root.position.set(0.76, TOP + 0.013, 0.25);
-  root.rotation.y = 0.12;
+  const thumbWheel = cyl(0.014, 0.014, 0.016, steel, -0.057, 0.045, -0.012);
+  thumbWheel.rotation.x = Math.PI / 2;
+  // The split between the two main buttons, following the shell
+  const seam = tube([-0.108, -0.09, -0.06, -0.03].map((z) => touch(mouseSdf, new THREE.Vector3(0.004, 0.3, z), new THREE.Vector3(0, -1, 0))), 0.0022, "#1b1b20");
+  const root = group(shell, wheel, thumbWheel, seam);
+  root.scale.setScalar(1.25);
+  root.position.set(0.8, TOP + 0.013, 0.24);
+  root.rotation.y = 0.1;
   return root;
 }
 
@@ -334,6 +340,7 @@ function createGrass() {
   const root = group(
     lathe([[0, 0], [0.105, 0], [0.112, 0.02], [0.145, 0.27], [0.152, 0.275], [0.152, 0.3], [0.138, 0.3], [0.132, 0.26], [0, 0.26]], BLACK),
     mesh(mergeGeometries(blades), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
+  root.children[1].userData.noEdges = true; // outlines would swallow blades this thin
   root.position.set(-1.82, TOP, -0.52);
   return root;
 }
@@ -454,7 +461,7 @@ export function createDesk(screenTexture) {
   const keyboard = createKeyboard(), tower = createTower();
   const ducks = [
     { x: -1.15, z: -0.42, yaw: 0.5, size: 1.35 },
-    { x: 1.04, z: 0.02, yaw: 0.25, size: 0.8 },
+    { x: 1.14, z: 0.02, yaw: 0.25, size: 0.8 },
     { x: 0.03, z: -0.42, yaw: 0.3, size: 1, shades: true },
     { x: 1.6, y: TOP + 0.755, z: -0.5, yaw: 0.3, size: 1.1 },
   ].map(createDuck);

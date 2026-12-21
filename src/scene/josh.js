@@ -10,80 +10,91 @@ const LOOK = {
 };
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const UPPER = 0.36, FORE = 0.4, HEAD = V(0, 1.7, 0.03), HEAD_SCALE = 0.82;
+const UPPER = 0.36, FORE = 0.4, HEAD = V(0, 1.665, 0.03), HEAD_SCALE = 0.74;
 
 /* ---------- Shapes ---------- */
 
 const headSdf = (x, y, z) => {
   const ax = Math.abs(x);
-  let d = ellipsoid(x, y, z, 0, 0.05, -0.01, 0.335, 0.365, 0.35);
+  let d = ellipsoid(x, y, z, 0, 0.05, -0.01, 0.31, 0.365, 0.345);
   d = smin(d, ellipsoid(x, y, z, 0, -0.2, 0.09, 0.2, 0.17, 0.19), 0.16); // jaw
   d = smin(d, sphere(ax, y, z, 0.16, -0.1, 0.17, 0.135), 0.1); // cheeks
   d = smin(d, capsule(x, y, z, 0, 0.03, 0.32, 0, -0.04, 0.37, 0.026, 0.044), 0.05); // nose
-  let ear = ellipsoid(ax, y, z, 0.355, -0.03, -0.02, 0.04, 0.09, 0.062);
-  ear = smax(ear, -sphere(ax, y, z, 0.412, -0.02, 0.005, 0.042), 0.03);
+  let ear = ellipsoid(ax, y, z, 0.33, -0.03, -0.02, 0.04, 0.09, 0.062);
+  ear = smax(ear, -sphere(ax, y, z, 0.387, -0.02, 0.005, 0.042), 0.03);
   return smin(d, ear, 0.03);
 };
 
-// Short, dark undercoat hugging the skull; the curls sit on top of it.
+// Short, dark undercoat hugging the skull; the locks sit on top of it.
 const scalpSdf = (x, y, z) => {
-  let d = ellipsoid(x, y, z, 0, 0.06, -0.018, 0.345, 0.385, 0.358);
+  let d = ellipsoid(x, y, z, 0, 0.06, -0.022, 0.338, 0.4, 0.368);
   const side = clamp((Math.abs(x) - 0.2) / 0.1);
-  d = smax(d, -smax(0.05 - z, y - 0.27 + side * 0.1, 0.06), 0.04); // face
-  d = smax(d, -smax(smax(0.24 - Math.abs(x), y - 0.07, 0.04), -0.13 - z, 0.04), 0.03); // ears
-  return smax(d, -0.23 - y - z * 0.1, 0.04); // nape
+  d = smax(d, -smax(0.05 - z, y - 0.3 + side * 0.1, 0.03), 0.03); // face
+  d = smax(d, -smax(smax(0.215 - Math.abs(x), y - 0.07, 0.04), -0.13 - z, 0.04), 0.03); // ears
+  return smax(d, -0.27 - y - z * 0.1, 0.04); // nape
 };
 
-// One lock of hair: a tapered tube that winds in on itself, grooved lengthwise
-// so it catches light like a bundle of strands. Lies in the XZ plane, about one
-// unit across, with +y pointing away from the head.
+// One lock of hair: a flat, tapered ribbon with a lazy S-bend, grooved so it
+// reads as a bundle of strands. Runs along +x, about one unit long, and curves
+// down with the head; +y points away from the scalp.
 function lockGeometry(rnd) {
-  const turns = 3.6 + rnd() * 2.2, flip = rnd() > 0.5 ? 1 : -1, SEG = 24, RAD = 12;
-  const pts = Array.from({ length: 12 }, (_, i) => {
-    const t = i / 11, a = t * turns, rho = 0.5 - t * 0.27;
-    return new THREE.Vector3(Math.sin(a) * rho + t * 0.35, Math.sin(t * Math.PI * 0.85) * 0.42 - 0.12, (Math.cos(a) * rho - 0.25) * flip);
+  const chunky = sculpt.coarseness > 1, SEG = chunky ? 4 : 20, RAD = chunky ? 4 : 15, phase = rnd() * 6, sway = 0.1 + rnd() * 0.1;
+  const pts = Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8;
+    return V(t, Math.sin(t * Math.PI) * 0.13 - 0.42 * t * t - 0.03, Math.sin(phase + t * 6.6) * sway * (0.3 + t));
   });
   const curve = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(curve, SEG, 1, RAD);
   const p = g.attributes.position, c = V(), v = V();
   for (let i = 0; i <= SEG; i++) {
     const t = i / SEG;
     curve.getPointAt(t, c);
-    const thick = 0.235 * Math.min(1, 0.45 + t * 3) * (1 - t ** 2.2) + 0.006;
+    const thick = Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.75 + 0.01;
     for (let k = 0; k <= RAD; k++) {
-      const n = i * (RAD + 1) + k;
-      const groove = 1 + (k % 3 === 0 ? -0.2 : 0.06);
-      v.fromBufferAttribute(p, n).sub(c).multiplyScalar(thick * groove).add(c);
-      p.setXYZ(n, v.x, v.y, v.z);
+      const n = i * (RAD + 1) + k, groove = thick * (chunky ? 1.15 : k % 3 === 0 ? 0.86 : 1.03);
+      v.fromBufferAttribute(p, n).sub(c);
+      p.setXYZ(n, c.x + v.x * groove * 0.1, c.y + v.y * groove * 0.105, c.z + v.z * groove * 0.215);
     }
   }
   g.computeVertexNormals();
   return g;
 }
 
-function buildCurls() {
-  const rnd = random(12), N = 620, KINDS = 6;
+function buildHair() {
+  const rnd = random(31), N = sculpt.coarseness > 1 ? 170 : 340, KINDS = 6;
   const kinds = Array.from({ length: KINDS }, () => []);
-  const m = new THREE.Matrix4(), X = V(), Y = V(), Zz = V(), up = V(0, 1, 0), scale = V();
+  const m = new THREE.Matrix4(), X = V(), Y = V(), Zz = V(), scale = V();
   for (let i = 0; i < N; i++) {
-    const y = 1 - ((i + 0.5) / N) * 1.66, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
+    const y = 1 - ((i + 0.5) / N) * 1.6, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
     Y.set(Math.cos(a) * r, y, Math.sin(a) * r);
-    const p = V(Y.x * 0.35, 0.06 + Y.y * 0.38, Y.z * 0.362 - 0.02);
-    const ax = Math.abs(p.x);
+    const p = V(Y.x * 0.325, 0.06 + Y.y * 0.375, Y.z * 0.352 - 0.02), ax = Math.abs(p.x);
     // Hairline, sideburns, ears and nape
-    if (p.z > 0.06 && p.y < 0.285 - clamp((ax - 0.2) / 0.1) * 0.12) continue;
-    if (ax > 0.24 && p.z > -0.12 && p.y < 0.1) continue;
-    if (p.y < -0.19) continue;
-    const top = clamp((p.y + 0.02) / 0.3); // 0 = clipped sides, 1 = full length
-    const size = 0.06 + top * 0.065 + rnd() * 0.022;
-    p.x *= 0.93 + top * 0.07;
-    p.z *= p.z < 0 ? 0.92 + top * 0.08 : 1;
-    p.addScaledVector(Y, 0.004 + top * (0.02 + rnd() * 0.042));
-    // Hair falls away from the crown, forwards at the front, then does as it likes.
-    X.set(p.x * 0.8, -0.35, p.z + 0.12).applyAxisAngle(Y, (rnd() - 0.5) * (1.4 + top * 2.4));
+    if (p.z > 0.05 && p.y < 0.3 - clamp((ax - 0.18) / 0.1) * 0.1) continue;
+    if (ax > 0.2 && p.z > -0.14 && p.y < 0.13) continue;
+    if (p.y < (p.z < -0.1 ? -0.21 : -0.12)) continue;
+    const top = clamp((p.y - 0.06) / 0.24); // 0 = short sides, 1 = full length
+    const long = 0.13 + top * 0.13 + rnd() * 0.04;
+    p.addScaledVector(Y, -0.004 + top * (0.03 + rnd() * 0.035));
+    // Everything falls away from the crown, pushed over to one side on top.
+    X.set(p.x + top * 0.12, -0.25 - (1 - top) * 0.6, (p.z + 0.13) * (0.4 + top)).applyAxisAngle(Y, (rnd() - 0.5) * (0.5 + top * 1.1));
+    // At the forehead it lifts up and off to the side instead of hanging down.
+    const fringe = clamp((p.z - 0.1) / 0.1) * clamp((0.47 - p.y) / 0.08);
+    if (fringe) {
+      X.lerp(pole.set(p.x > -0.08 ? 0.9 : -0.9, 0.75, -0.35).applyAxisAngle(Y, (rnd() - 0.5) * 1.1), fringe);
+      p.addScaledVector(Y, fringe * 0.022);
+    }
     X.addScaledVector(Y, -X.dot(Y)).normalize();
-    if (!X.lengthSq()) X.crossVectors(Y, up).normalize();
     Zz.crossVectors(X, Y);
-    m.makeBasis(X, Y, Zz).scale(scale.set(size, size * (0.75 + top * 0.45), size)).setPosition(p);
+    m.makeBasis(X, Y, Zz).scale(scale.set(long, long * (0.7 + top * 0.55), long * (1 + top * 0.25))).setPosition(p);
+    kinds[i % KINDS].push([m.clone(), rnd()]);
+  }
+  // A whorl over the crown, where the locks above all point away from each other
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4, long = 0.23 + rnd() * 0.05;
+    Y.set(0, 1, -0.18).normalize();
+    X.set(Math.cos(a), 0, Math.sin(a)).addScaledVector(Y, -Y.z * Math.sin(a)).normalize();
+    Zz.crossVectors(X, Y);
+    const p = V(0, 0.468 + rnd() * 0.02, -0.09).addScaledVector(X, -long * (0.2 + rnd() * 0.25));
+    m.makeBasis(X, Y, Zz).scale(scale.set(long, long, long * 1.2)).setPosition(p);
     kinds[i % KINDS].push([m.clone(), rnd()]);
   }
   const material = new THREE.MeshStandardMaterial({ roughness: 0.5 });
@@ -99,11 +110,11 @@ function buildCurls() {
   }));
 }
 
-const neckSdf = (x, y, z) => capsule(x, y, z, 0, 1.2, -0.02, 0, 1.56, 0.02, 0.108, 0.1);
+const neckSdf = (x, y, z) => capsule(x, y, z, 0, 1.2, -0.02, 0, 1.56, 0.02, 0.112, 0.108);
 
 const teeSdf = (x, y, z) => {
   let d = capsule(x, y, z * 1.12, 0, 0.8, 0.01, 0, 1.12, -0.005, 0.26, 0.245);
-  d = smin(d, capsule(x, y, z * 1.1, -0.2, 1.205, -0.01, 0.2, 1.205, -0.01, 0.112), 0.13);
+  d = smin(d, capsule(x, y, z * 1.1, -0.225, 1.21, -0.01, 0.225, 1.21, -0.01, 0.11), 0.13);
   // Slack fabric gathering above the waist
   const low = clamp((0.98 - y) / 0.25);
   d += Math.sin(y * 46 + Math.sin(x * 9) * 1.6 + z * 7) * 0.0065 * low;
@@ -141,11 +152,11 @@ function buildHead() {
     mesh(sculpt(headSdf, [-0.44, -0.42, -0.4], [0.44, 0.46, 0.46], 0.0155, (x, y, z, c) => {
       const cheek = Math.hypot((Math.abs(x) - 0.19) / 0.1, (y + 0.09) / 0.08);
       const nose = Math.hypot(x / 0.07, (y + 0.05) / 0.06);
-      const ear = clamp((Math.abs(x) - 0.345) / 0.03);
+      const ear = clamp((Math.abs(x) - 0.32) / 0.03);
       c.lerp(ratio, clamp(z > 0 ? 0.55 * clamp(1.2 - Math.min(cheek, nose)) : 0) + ear * 0.45);
     }), SKIN),
     mesh(sculpt(scalpSdf, [-0.42, -0.34, -0.44], [0.42, 0.5, 0.4], 0.017), clay(LOOK.hair, { roughness: 0.8 })),
-    buildCurls());
+    buildHair());
 
   const onFace = (x, y, lift = 0) => {
     const p = touch(headSdf, V(x, y, 0.8), V(0, 0, -1));
@@ -214,7 +225,7 @@ function buildArm(side) {
     fore.add(strap, cyl(0.04, 0.042, 0.018, gold, 0, 0.058, FORE - 0.075), cyl(0.033, 0.033, 0.003, paint("#b98b45", { roughness: 0.3 }), 0, 0.0685, FORE - 0.075));
   }
   const hand = mesh(sculpt(handSdf(side), [-0.13, -0.08, -0.05], [0.13, 0.08, 0.21], 0.0075), SKIN);
-  return { side, upper, fore, hand, shoulder: V(side * 0.265, 1.2, 0), target: V(0, 0, 0) };
+  return { side, upper, fore, hand, shoulder: V(side * 0.285, 1.205, 0), target: V(0, 0, 0) };
 }
 
 const to = V(), pole = V(), elbow = V(), wrist = V(), aim = V(), Z = V(0, 0, 1);
