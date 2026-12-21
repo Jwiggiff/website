@@ -59,23 +59,8 @@ export function canvasTexture(w, h, draw) {
   return { texture, ctx, repaint };
 }
 
-export const loadImage = (src) =>
-  new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-
-export const DISPLAY = '"Bagel Fat One"';
-export const TEXT = '"Onest Variable"';
-
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const smooth = (a, b, v) => {
-  const t = clamp((v - a) / (b - a));
-  return t * t * t * (t * (t * 6 - 15) + 10);
-};
 // Frame-rate independent easing towards a target.
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 

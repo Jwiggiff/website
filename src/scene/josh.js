@@ -1,316 +1,309 @@
-// The character. Modelled facing +z, sitting on a swivel chair whose post is
-// at the local origin.
+// Josh, sculpted from signed distance fields. Modelled facing +z, sitting on a
+// swivel chair whose post is at the local origin.
 import * as THREE from "three";
-import look from "../josh.config.js";
 import { sculpt, sphere, ellipsoid, capsule, torus, smin, smax, touch } from "./sdf.js";
-import { ball, box, clamp, cyl, damp, group, lathe, lerp, mesh, paint, random, tube } from "./kit.js";
+import { ball, box, clamp, cyl, damp, group, mesh, paint, random, tube } from "./kit.js";
+
+const LOOK = {
+  skin: "#efbd9b", blush: "#e58d76", hair: "#17100e", hairLight: "#35241e", iris: "#6f8ea3",
+  tee: "#7d9dbb", jeans: "#39435f", shoes: "#f3f3f5",
+};
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const HEAD_Y = 1.74;
-const UPPER = 0.36, FORE = 0.37;
+const UPPER = 0.36, FORE = 0.4, HEAD = V(0, 1.7, 0.03), HEAD_SCALE = 0.82;
 
-/* ---------- Sculpted parts ---------- */
+/* ---------- Shapes ---------- */
 
 const headSdf = (x, y, z) => {
-  let d = ellipsoid(x, y, z, 0, 0.02, 0, 0.385, 0.375, 0.365);
-  d = smin(d, sphere(Math.abs(x), y, z, 0.15, -0.15, 0.13, 0.2), 0.16);
-  d = smin(d, ellipsoid(Math.abs(x), y, z, 0.39, -0.03, -0.01, 0.055, 0.085, 0.06), 0.04);
-  return smin(d, ellipsoid(x, y, z, 0, -0.045, 0.385, 0.042, 0.038, 0.045), 0.03);
+  const ax = Math.abs(x);
+  let d = ellipsoid(x, y, z, 0, 0.05, -0.01, 0.335, 0.365, 0.35);
+  d = smin(d, ellipsoid(x, y, z, 0, -0.2, 0.09, 0.2, 0.17, 0.19), 0.16); // jaw
+  d = smin(d, sphere(ax, y, z, 0.16, -0.1, 0.17, 0.135), 0.1); // cheeks
+  d = smin(d, capsule(x, y, z, 0, 0.03, 0.32, 0, -0.04, 0.37, 0.026, 0.044), 0.05); // nose
+  let ear = ellipsoid(ax, y, z, 0.355, -0.03, -0.02, 0.04, 0.09, 0.062);
+  ear = smax(ear, -sphere(ax, y, z, 0.412, -0.02, 0.005, 0.042), 0.03);
+  return smin(d, ear, 0.03);
 };
 
-// Keeps hair off the face: a soft-edged slab in front, below the hairline.
-const faceCut = (x, y, z, hairline) =>
-  smax(smax(0.03 - z + Math.max(0, -y) * 0.2, y - hairline, 0.12), -0.6 - y, 0.05);
+// Short, dark undercoat hugging the skull; the curls sit on top of it.
+const scalpSdf = (x, y, z) => {
+  let d = ellipsoid(x, y, z, 0, 0.06, -0.018, 0.345, 0.385, 0.358);
+  const side = clamp((Math.abs(x) - 0.2) / 0.1);
+  d = smax(d, -smax(0.05 - z, y - 0.27 + side * 0.1, 0.06), 0.04); // face
+  d = smax(d, -smax(smax(0.24 - Math.abs(x), y - 0.07, 0.04), -0.13 - z, 0.04), 0.03); // ears
+  return smax(d, -0.23 - y - z * 0.1, 0.04); // nape
+};
 
-const hairSdfs = {
-  wavy() {
-    const locks = [
-      [-0.2, 0.3, 0.2, 0.1, 0.37, 0.3, 0.12, 0.13],
-      [-0.05, 0.36, 0.2, 0.25, 0.3, 0.29, 0.13, 0.1],
-      [0.1, 0.4, 0.05, 0.33, 0.22, 0.17, 0.13, 0.08],
-      [-0.25, 0.28, 0.12, -0.34, 0.12, 0.15, 0.1, 0.06],
-      [-0.12, 0.42, 0.02, 0.12, 0.47, 0.06, 0.1, 0.1],
-      [-0.2, 0.34, -0.16, 0.05, 0.44, -0.12, 0.13, 0.12],
-      [-0.26, 0.1, -0.27, -0.14, -0.16, -0.32, 0.13, 0.08],
-      [0.02, 0.18, -0.36, 0.04, -0.2, -0.33, 0.13, 0.08],
-      [0.28, 0.12, -0.24, 0.2, -0.17, -0.28, 0.13, 0.07],
-      [0.3, 0.26, -0.1, 0.12, 0.38, -0.24, 0.13, 0.12],
-    ];
-    return (x, y, z) => {
-      let d = ellipsoid(x, y, z, 0, 0.06, -0.035, 0.412, 0.4, 0.4);
-      d = smax(d, -faceCut(x, y, z, 0.24), 0.05);
-      d = smax(d, -0.2 - y, 0.06);
-      for (const l of locks) d = smin(d, capsule(x, y, z, ...l), 0.035);
-      return d;
-    };
-  },
-  curly() {
-    const rnd = random(4);
-    const curls = [];
-    for (let i = 0; i < 95; i++) {
-      const y = 1 - (i / 95) * 1.5, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
-      const p = [Math.cos(a) * r * 0.37, 0.05 + y * 0.38, Math.sin(a) * r * 0.36 - 0.03];
-      if (p[2] > 0.06 && p[1] < 0.24) continue;
-      curls.push([...p, 0.075 + rnd() * 0.035]);
+// One lock of hair: a tapered tube that winds in on itself, grooved lengthwise
+// so it catches light like a bundle of strands. Lies in the XZ plane, about one
+// unit across, with +y pointing away from the head.
+function lockGeometry(rnd) {
+  const turns = 3.6 + rnd() * 2.2, flip = rnd() > 0.5 ? 1 : -1, SEG = 24, RAD = 12;
+  const pts = Array.from({ length: 12 }, (_, i) => {
+    const t = i / 11, a = t * turns, rho = 0.5 - t * 0.27;
+    return new THREE.Vector3(Math.sin(a) * rho + t * 0.35, Math.sin(t * Math.PI * 0.85) * 0.42 - 0.12, (Math.cos(a) * rho - 0.25) * flip);
+  });
+  const curve = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(curve, SEG, 1, RAD);
+  const p = g.attributes.position, c = V(), v = V();
+  for (let i = 0; i <= SEG; i++) {
+    const t = i / SEG;
+    curve.getPointAt(t, c);
+    const thick = 0.235 * Math.min(1, 0.45 + t * 3) * (1 - t ** 2.2) + 0.006;
+    for (let k = 0; k <= RAD; k++) {
+      const n = i * (RAD + 1) + k;
+      const groove = 1 + (k % 3 === 0 ? -0.2 : 0.06);
+      v.fromBufferAttribute(p, n).sub(c).multiplyScalar(thick * groove).add(c);
+      p.setXYZ(n, v.x, v.y, v.z);
     }
-    return (x, y, z) => {
-      let d = ellipsoid(x, y, z, 0, 0.06, -0.04, 0.39, 0.39, 0.38);
-      d = smax(d, -faceCut(x, y, z, 0.24), 0.05);
-      for (const c of curls) d = smin(d, sphere(x, y, z, ...c), 0.022);
-      return d;
-    };
-  },
-  buzz: () => (x, y, z) =>
-    smax(
-      smax(ellipsoid(x, y, z, 0, 0.035, -0.012, 0.396, 0.386, 0.378), -faceCut(x, y, z, 0.22), 0.03),
-      -0.16 - y, 0.05),
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function buildCurls() {
+  const rnd = random(12), N = 620, KINDS = 6;
+  const kinds = Array.from({ length: KINDS }, () => []);
+  const m = new THREE.Matrix4(), X = V(), Y = V(), Zz = V(), up = V(0, 1, 0), scale = V();
+  for (let i = 0; i < N; i++) {
+    const y = 1 - ((i + 0.5) / N) * 1.66, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
+    Y.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    const p = V(Y.x * 0.35, 0.06 + Y.y * 0.38, Y.z * 0.362 - 0.02);
+    const ax = Math.abs(p.x);
+    // Hairline, sideburns, ears and nape
+    if (p.z > 0.06 && p.y < 0.285 - clamp((ax - 0.2) / 0.1) * 0.12) continue;
+    if (ax > 0.24 && p.z > -0.12 && p.y < 0.1) continue;
+    if (p.y < -0.19) continue;
+    const top = clamp((p.y + 0.02) / 0.3); // 0 = clipped sides, 1 = full length
+    const size = 0.06 + top * 0.065 + rnd() * 0.022;
+    p.x *= 0.93 + top * 0.07;
+    p.z *= p.z < 0 ? 0.92 + top * 0.08 : 1;
+    p.addScaledVector(Y, 0.004 + top * (0.02 + rnd() * 0.042));
+    // Hair falls away from the crown, forwards at the front, then does as it likes.
+    X.set(p.x * 0.8, -0.35, p.z + 0.12).applyAxisAngle(Y, (rnd() - 0.5) * (1.4 + top * 2.4));
+    X.addScaledVector(Y, -X.dot(Y)).normalize();
+    if (!X.lengthSq()) X.crossVectors(Y, up).normalize();
+    Zz.crossVectors(X, Y);
+    m.makeBasis(X, Y, Zz).scale(scale.set(size, size * (0.75 + top * 0.45), size)).setPosition(p);
+    kinds[i % KINDS].push([m.clone(), rnd()]);
+  }
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.5 });
+  const dark = new THREE.Color(LOOK.hair), lightest = new THREE.Color(LOOK.hairLight), c = new THREE.Color();
+  return group(...kinds.map((list) => {
+    const locks = new THREE.InstancedMesh(lockGeometry(rnd), material, list.length);
+    list.forEach(([matrix, tone], i) => {
+      locks.setMatrixAt(i, matrix);
+      locks.setColorAt(i, c.lerpColors(dark, lightest, tone * tone));
+    });
+    locks.castShadow = locks.receiveShadow = true;
+    return locks;
+  }));
+}
+
+const neckSdf = (x, y, z) => capsule(x, y, z, 0, 1.2, -0.02, 0, 1.56, 0.02, 0.108, 0.1);
+
+const teeSdf = (x, y, z) => {
+  let d = capsule(x, y, z * 1.12, 0, 0.8, 0.01, 0, 1.12, -0.005, 0.26, 0.245);
+  d = smin(d, capsule(x, y, z * 1.1, -0.2, 1.205, -0.01, 0.2, 1.205, -0.01, 0.112), 0.13);
+  // Slack fabric gathering above the waist
+  const low = clamp((0.98 - y) / 0.25);
+  d += Math.sin(y * 46 + Math.sin(x * 9) * 1.6 + z * 7) * 0.0065 * low;
+  d = smin(d, torus(x, y, z * 1.1, 0, 0.66, 0.01, 0.235, 0.04), 0.03);
+  const neck = y + z * 0.22;
+  return smin(d, torus(x, neck, z, 0, 1.308, 0.0, 0.122, 0.022), 0.012);
 };
 
-const beardSdf = (x, y, z) => {
-  let d = headSdf(x, y, z) - 0.022;
-  d = smax(d, y + 0.09 - Math.abs(x) * 0.3, 0.05);
-  return smax(d, 0.02 - z, 0.05);
-};
-
-const torsoSdf = (x, y, z) => {
-  let d = capsule(x, y, z * 1.08, 0, 0.86, 0, 0, 1.18, -0.01, 0.285, 0.21);
-  d = smin(d, capsule(x, y, z, -0.19, 1.2, -0.01, 0.19, 1.2, -0.01, 0.115), 0.1);
-  d = smin(d, torus(x, y, z, 0, 0.7, 0, 0.235, 0.05), 0.02); // hem
-  d = smin(d, capsule(x, y, z, -0.1, 0.86, 0.25, 0.1, 0.86, 0.25, 0.07), 0.03); // pocket
-  // Hood: a thick collar that slumps down the back.
-  const ty = y + z * 0.35;
-  d = smin(d, torus(x, ty, z, 0, 1.36, -0.015, 0.185, 0.068), 0.025);
-  return smin(d, ellipsoid(x, y, z, 0, 1.29, -0.23, 0.2, 0.15, 0.1), 0.05);
-};
-
-// Mitten-ish hand: fingers along +z, palm facing down.
 const handSdf = (side) => (x, y, z) => {
   const s = x * side;
-  let d = ellipsoid(x, y, z, 0, 0, 0.05, 0.075, 0.045, 0.08);
+  let d = ellipsoid(x, y, z, 0, 0.004, 0.05, 0.068, 0.036, 0.075);
   for (let i = 0; i < 4; i++) {
-    const f = (i - 1.5) * 0.037;
-    d = smin(d, capsule(s, y, z, f, 0, 0.09, f * 1.25, -0.022, 0.165 - Math.abs(i - 1.4) * 0.012, 0.023, 0.021), 0.012);
+    const f = (i - 1.5) * 0.034, long = [0.148, 0.165, 0.158, 0.135][i];
+    d = smin(d, capsule(s, y, z, f, 0.01, 0.09, f * 1.3, 0.014, long - 0.03, 0.019, 0.018), 0.01);
+    d = smin(d, capsule(s, y, z, f * 1.3, 0.014, long - 0.03, f * 1.35, -0.022, long + 0.006, 0.018, 0.0155), 0.008);
   }
-  return smin(d, capsule(s, y, z, -0.05, -0.005, 0.03, -0.108, -0.012, 0.09, 0.027, 0.023), 0.03);
+  return smin(d, capsule(s, y, z, -0.045, -0.004, 0.03, -0.092, -0.016, 0.105, 0.024, 0.019), 0.025);
 };
 
 const shoeSdf = (x, y, z) => {
-  let d = ellipsoid(x, y, z, 0, 0.06, 0.09, 0.1, 0.1, 0.17);
-  d = smin(d, capsule(x, y, z, 0, 0.08, 0, 0, 0.16, -0.01, 0.085), 0.06);
+  let d = ellipsoid(x, y, z, 0, 0.055, 0.1, 0.092, 0.088, 0.175);
+  d = smin(d, capsule(x, y, z, 0, 0.08, 0, 0, 0.15, -0.01, 0.08), 0.06);
   return smax(d, -y, 0.02);
 };
 
 const clay = (color, extra) => paint(color, { vertexColors: true, ...extra });
+const SKIN = clay(LOOK.skin, { roughness: 0.58 });
 
-/* ---------- Assembly ---------- */
+/* ---------- Head ---------- */
 
 function buildHead() {
-  const blush = new THREE.Color(look.blush);
-  const skin = new THREE.Color(look.skin);
+  const skin = new THREE.Color(LOOK.skin), blush = new THREE.Color(LOOK.blush);
   const ratio = new THREE.Color(blush.r / skin.r, blush.g / skin.g, blush.b / skin.b);
   const head = group(
-    mesh(
-      sculpt(headSdf, [-0.5, -0.42, -0.42], [0.5, 0.44, 0.48], 0.017, (x, y, z, c) => {
-        const cheek = Math.hypot((Math.abs(x) - 0.23) / 0.1, (y + 0.12) / 0.075);
-        if (z > 0) c.lerp(ratio, 0.75 * clamp(1.15 - cheek));
-      }),
-      clay(look.skin, { roughness: 0.62 })),
-    mesh(sculpt(hairSdfs[look.hairStyle](), [-0.56, -0.42, -0.56], [0.56, 0.64, 0.5], 0.018), clay(look.hair, { roughness: 0.55 }))
-  );
-  if (look.beard)
-    head.add(mesh(sculpt(beardSdf, [-0.5, -0.45, -0.1], [0.5, 0.1, 0.46], 0.018), clay(look.hair)));
+    mesh(sculpt(headSdf, [-0.44, -0.42, -0.4], [0.44, 0.46, 0.46], 0.0155, (x, y, z, c) => {
+      const cheek = Math.hypot((Math.abs(x) - 0.19) / 0.1, (y + 0.09) / 0.08);
+      const nose = Math.hypot(x / 0.07, (y + 0.05) / 0.06);
+      const ear = clamp((Math.abs(x) - 0.345) / 0.03);
+      c.lerp(ratio, clamp(z > 0 ? 0.55 * clamp(1.2 - Math.min(cheek, nose)) : 0) + ear * 0.45);
+    }), SKIN),
+    mesh(sculpt(scalpSdf, [-0.42, -0.34, -0.44], [0.42, 0.5, 0.4], 0.017), clay(LOOK.hair, { roughness: 0.8 })),
+    buildCurls());
 
   const onFace = (x, y, lift = 0) => {
     const p = touch(headSdf, V(x, y, 0.8), V(0, 0, -1));
     p.z += lift;
     return p;
   };
-  const ink = paint("#22182b", { roughness: 0.25 });
   const eyes = [-1, 1].map((s) => {
-    const eye = group(ball(1, ink), ball(0.3, paint("#ffffff", { emissive: "#ffffff", emissiveIntensity: 0.5 }), 0.3, 0.4, 0.8));
-    eye.children[0].scale.set(1, 1, 0.55);
-    eye.children[1].scale.z = 0.4;
+    const eye = group(
+      ball(1, paint("#ffffff", { roughness: 0.25 })),
+      ball(0.62, paint(LOOK.iris, { roughness: 0.2 }), 0, 0, 0.5),
+      ball(0.36, paint("#14121a", { roughness: 0.15 }), 0, 0, 0.82),
+      ball(0.12, paint("#ffffff", { emissive: "#ffffff" }), 0.2, 0.25, 1.12),
+      mesh(new THREE.SphereGeometry(1.2, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), paint(LOOK.skin, { roughness: 0.58 })));
+    eye.children.at(-1).rotation.x = 0.2;
     eye.children.forEach((m) => (m.castShadow = false));
-    eye.position.copy(onFace(s * 0.135, 0.005, -0.004));
-    eye.rotation.y = s * 0.28;
-    eye.scale.set(0.043, 0.056, 0.043);
+    eye.position.copy(onFace(s * 0.125, 0.045, -0.018));
+    eye.rotation.y = s * 0.22;
+    eye.scale.set(0.05, 0.043, 0.036);
     head.add(eye);
     return eye;
   });
-  const brows = [-1, 1].map((s) => {
-    const pts = [0.085, 0.135, 0.19].map((x, i) => onFace(s * x, [0.122, 0.14, 0.12][i], 0.006));
-    const brow = tube(pts, 0.014, look.hair);
-    head.add(brow);
-    return brow;
-  });
-  const smile = tube([-0.085, -0.045, 0, 0.045, 0.085].map((x) => onFace(x, -0.165 + x * x * 5.5, look.beard ? 0.034 : 0.002)), 0.0115, look.beard ? "#fff4ec" : "#7c2f35");
-  smile.castShadow = false;
-  head.add(smile);
+  for (const s of [-1, 1])
+    head.add(tube([0.058, 0.09, 0.13, 0.17, 0.2].map((x, i) => onFace(s * x, [0.128, 0.139, 0.146, 0.138, 0.12][i], 0.002)), 0.021, LOOK.hair));
 
-  if (look.glasses) {
-    const frame = paint("#22182b", { roughness: 0.3 });
-    for (const s of [-1, 1]) {
-      const rim = mesh(new THREE.TorusGeometry(0.1, 0.012, 12, 40), frame, s * 0.137, 0.005, 0.4);
-      rim.rotation.y = s * 0.2;
-      head.add(rim, tube([[s * 0.235, 0.02, 0.37], [s * 0.36, 0.03, 0.2], [s * 0.4, 0.02, 0]], 0.011, frame));
+  // Open grin: a strip stretched between two curves drawn on the face.
+  const strip = (top, bottom, half, lift, color) => {
+    const pos = [], idx = [], n = 22;
+    for (let i = 0; i <= n; i++) {
+      const x = ((i / n) * 2 - 1) * half;
+      for (const y of [top(x / half), bottom(x / half)]) pos.push(...onFace(x, y, lift).toArray());
+      if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
-    head.add(tube([[-0.04, 0.02, 0.415], [0, 0.03, 0.425], [0.04, 0.02, 0.415]], 0.011, frame));
-  }
-  if (look.headphones) {
-    const arc = [];
-    for (let i = 0; i <= 12; i++) {
-      const a = (i / 12) * Math.PI;
-      arc.push([Math.cos(a) * 0.47, Math.sin(a) * 0.52 - 0.01, -0.03]);
-    }
-    head.add(tube(arc, 0.032, "#fdfdff"));
-    for (const s of [-1, 1]) {
-      const cup = cyl(0.135, 0.135, 0.07, "#fdfdff", s * 0.475, -0.03, -0.02);
-      const pad = mesh(new THREE.TorusGeometry(0.095, 0.045, 14, 32), "#2b2d55", s * 0.43, -0.03, -0.02);
-      const dot = cyl(0.075, 0.075, 0.02, "#ffc531", s * 0.512, -0.03, -0.02);
-      cup.rotation.z = dot.rotation.z = Math.PI / 2;
-      pad.rotation.y = Math.PI / 2;
-      head.add(cup, pad, dot);
-    }
-  }
-  return { head, eyes, brows };
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = mesh(g, paint(color, { roughness: 0.4, side: THREE.DoubleSide }));
+    m.castShadow = false;
+    return m;
+  };
+  const upper = (t) => -0.178 + t * t * 0.04;
+  head.add(
+    strip(upper, (t) => -0.232 + t * t * 0.094, 0.118, 0.004, "#7a2c33"),
+    strip(upper, (t) => -0.206 + t * t * 0.068, 0.108, 0.007, "#fffaf2"));
+  return { head, eyes };
 }
+
+/* ---------- Arms ---------- */
 
 function buildArm(side) {
-  const sleeve = clay(look.hoodie);
-  const limb = (len, r1, r2) =>
-    mesh(sculpt((x, y, z) => capsule(x, y, z, 0, 0, 0, 0, 0, len, r1, r2), [-0.14, -0.14, -0.14], [0.14, 0.14, len + 0.13], 0.02), sleeve);
-  const upper = limb(UPPER, 0.108, 0.094);
-  const fore = limb(FORE - 0.05, 0.094, 0.08);
-  const cuff = mesh(new THREE.TorusGeometry(0.066, 0.026, 12, 28), look.hoodie, 0, 0, FORE - 0.02);
-  fore.add(cuff);
-  const hand = mesh(sculpt(handSdf(side), [-0.15, -0.09, -0.06], [0.15, 0.09, 0.22], 0.0095), clay(look.skin, { roughness: 0.62 }));
-  return { side, upper, fore, hand, shoulder: V(side * 0.245, 1.2, 0), target: V(0, 0, 0), quat: new THREE.Quaternion() };
-}
-
-function buildChair() {
-  const shell = "#2b2d55", metal = paint("#d9dcf0", { roughness: 0.35, metalness: 0.3 });
-  const spin = group(
-    box(0.66, 0.13, 0.62, shell, 0, 0.56, 0.02, 0.06),
-    box(0.56, 0.42, 0.09, shell, 0, 0.98, -0.37, 0.045),
-    tube([[0, 0.5, -0.2], [0, 0.55, -0.4], [0, 0.85, -0.43]], 0.03, metal)
-  );
-  const base = group(cyl(0.045, 0.045, 0.34, metal, 0, 0.33, 0));
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    base.add(
-      tube([[0, 0.17, 0], [Math.cos(a) * 0.17, 0.15, Math.sin(a) * 0.17], [Math.cos(a) * 0.33, 0.1, Math.sin(a) * 0.33]], 0.027, metal),
-      ball(0.05, "#23244a", Math.cos(a) * 0.33, 0.05, Math.sin(a) * 0.33));
+  const limb = (len, r1, r2, step = 0.016) =>
+    sculpt((x, y, z) => capsule(x, y, z, 0, 0, 0, 0, 0, len, r1, r2), [-0.13, -0.13, -0.13], [0.13, 0.13, len + 0.12], step);
+  const upper = group(
+    mesh(limb(UPPER, 0.078, 0.07), SKIN),
+    mesh(sculpt((x, y, z) => {
+      let d = capsule(x, y, z, 0, 0, -0.01, 0, 0, 0.3, 0.108, 0.114) + Math.sin(z * 60 + x * 14) * 0.0025;
+      d = smax(d, z - 0.225, 0.02);
+      return smax(d, -capsule(x, y, z, 0, 0, 0.17, 0, 0, 0.4, 0.09), 0.012);
+    }, [-0.16, -0.16, -0.16], [0.16, 0.16, 0.27], 0.014), clay(LOOK.tee)));
+  const fore = group(mesh(limb(FORE - 0.02, 0.071, 0.046), SKIN));
+  if (side > 0) {
+    // Gold watch, black strap, left wrist
+    const strap = mesh(new THREE.CylinderGeometry(0.056, 0.0575, 0.042, 32), paint("#17161a", { roughness: 0.5 }), 0, 0, FORE - 0.075);
+    strap.rotation.x = Math.PI / 2;
+    const gold = paint("#d9a441", { roughness: 0.25, metalness: 0.7 });
+    fore.add(strap, cyl(0.04, 0.042, 0.018, gold, 0, 0.058, FORE - 0.075), cyl(0.033, 0.033, 0.003, paint("#b98b45", { roughness: 0.3 }), 0, 0.0685, FORE - 0.075));
   }
-  return { spin, base };
+  const hand = mesh(sculpt(handSdf(side), [-0.13, -0.08, -0.05], [0.13, 0.08, 0.21], 0.0075), SKIN);
+  return { side, upper, fore, hand, shoulder: V(side * 0.265, 1.2, 0), target: V(0, 0, 0) };
 }
 
-const tmpA = V(), tmpB = V(), tmpC = V(), pole = V(), Z = V(0, 0, 1);
+const to = V(), pole = V(), elbow = V(), wrist = V(), aim = V(), Z = V(0, 0, 1);
 
-function solveArm(arm) {
-  const { shoulder, side } = arm;
-  const to = tmpA.copy(arm.target).sub(shoulder);
+function solveArm({ side, shoulder, target, upper, fore, hand }) {
+  to.copy(target).sub(shoulder);
   const len = Math.min(to.length(), (UPPER + FORE) * 0.995);
   to.normalize();
   const along = (UPPER * UPPER - FORE * FORE + len * len) / (2 * len);
-  const out = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
-  pole.set(side * 0.75, -1, -0.25).addScaledVector(to, -pole.dot(to)).normalize();
-  const elbow = tmpB.copy(shoulder).addScaledVector(to, along).addScaledVector(pole, out);
-  const wrist = tmpC.copy(shoulder).addScaledVector(to, len);
-  arm.upper.position.copy(shoulder);
-  arm.upper.quaternion.setFromUnitVectors(Z, pole.copy(elbow).sub(shoulder).normalize());
-  arm.fore.position.copy(elbow);
-  arm.fore.quaternion.setFromUnitVectors(Z, pole.copy(wrist).sub(elbow).normalize());
-  arm.hand.position.copy(wrist);
-  arm.hand.quaternion.copy(arm.quat);
+  pole.set(side * 0.7, -1, -0.2).addScaledVector(to, -pole.dot(to)).normalize();
+  elbow.copy(shoulder).addScaledVector(to, along).addScaledVector(pole, Math.sqrt(Math.max(0, UPPER * UPPER - along * along)));
+  wrist.copy(shoulder).addScaledVector(to, len);
+  upper.position.copy(shoulder);
+  upper.quaternion.setFromUnitVectors(Z, aim.copy(elbow).sub(shoulder).normalize());
+  fore.position.copy(elbow);
+  fore.quaternion.setFromUnitVectors(Z, aim.copy(wrist).sub(elbow).normalize());
+  hand.position.copy(wrist);
 }
 
-const euler = new THREE.Euler();
-const q = (x, y, z) => new THREE.Quaternion().setFromEuler(euler.set(x, y, z));
+/* ---------- Chair ---------- */
 
-export function createJosh({ calm }) {
-  const { head, eyes, brows } = buildHead();
-  const chair = buildChair();
-  const neck = group(head);
-  neck.position.set(0, HEAD_Y - 0.3, 0.02);
-  head.position.y = 0.3;
-
-  const torso = mesh(sculpt(torsoSdf, [-0.42, 0.6, -0.44], [0.42, 1.5, 0.42], 0.02), clay(look.hoodie));
-  const upperBody = group(torso, neck);
-  for (const s of [-1, 1]) {
-    const top = touch(torsoSdf, V(s * 0.075, 1.24, 0.8), V(0, 0, -1));
-    const end = touch(torsoSdf, V(s * 0.085, 1.06, 0.8), V(0, 0, -1));
-    upperBody.add(tube([top, V(s * 0.085, 1.15, Math.max(top.z, end.z) + 0.012), end.setZ(end.z + 0.012)], 0.0115, "#fff6ee"));
+function buildChair() {
+  const fabric = paint("#2a2a33", { roughness: 0.85 }), metal = paint("#50505c", { roughness: 0.35, metalness: 0.5 });
+  const back = mesh(sculpt((x, y, z) => {
+    // A curved, softly padded shell
+    const bend = z + 0.36 - x * x * 0.55 + (y - 0.95) * 0.12;
+    const px = Math.max(0, Math.abs(x) - 0.2), py = Math.max(0, Math.abs(y - 0.95) - 0.14);
+    return smax(Math.hypot(px, py) - 0.09, Math.abs(bend) - 0.032, 0.045);
+  }, [-0.36, 0.66, -0.48], [0.36, 1.25, -0.18], 0.017), clay("#2a2a33", { roughness: 0.85 }));
+  const chair = group(back, box(0.64, 0.12, 0.6, fabric, 0, 0.555, 0.03, 0.055), tube([[0, 0.5, -0.15], [0, 0.52, -0.38], [0, 0.85, -0.41]], 0.028, metal), cyl(0.035, 0.035, 0.38, metal, 0, 0.32, 0));
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3, x = Math.cos(a), z = Math.sin(a);
+    chair.add(tube([[0, 0.17, 0], [x * 0.18, 0.15, z * 0.18], [x * 0.36, 0.1, z * 0.36]], 0.026, metal), ball(0.048, "#1a1a20", x * 0.36, 0.048, z * 0.36));
   }
+  return chair;
+}
 
-  const legs = group();
-  const denim = clay(look.pants);
-  for (const s of [-1, 1]) {
-    const leg = (x, y, z) =>
-      smin(capsule(x, y, z, 0.13, 0.73, 0.02, 0.16, 0.71, 0.4, 0.135, 0.115), capsule(x, y, z, 0.16, 0.71, 0.4, 0.17, 0.24, 0.44, 0.112, 0.095), 0.03);
-    legs.add(mesh(sculpt((x, y, z) => leg(x * s, y, z), [-0.34, 0.1, -0.16], [0.34, 0.9, 0.6], 0.022), denim));
-    const shoe = mesh(sculpt(shoeSdf, [-0.14, -0.04, -0.14], [0.14, 0.3, 0.3], 0.018), clay(look.shoes), s * 0.17, 0.05, 0.44);
-    shoe.add(box(0.2, 0.045, 0.36, "#ffc531", 0, 0.01, 0.075, 0.022));
-    legs.add(shoe);
-  }
+/* ---------- Assembly ---------- */
 
+export function createJosh() {
+  const { head, eyes } = buildHead();
+  head.position.copy(HEAD);
+  head.scale.setScalar(HEAD_SCALE);
+  const body = group(
+    mesh(sculpt(teeSdf, [-0.4, 0.58, -0.36], [0.4, 1.42, 0.36], 0.0155), clay(LOOK.tee, { roughness: 0.85 })),
+    mesh(sculpt(neckSdf, [-0.15, 1.12, -0.16], [0.15, 1.7, 0.16], 0.02), SKIN),
+    head);
   const arms = [buildArm(-1), buildArm(1)];
-  for (const a of arms) upperBody.add(a.upper, a.fore, a.hand);
-  chair.spin.add(legs, upperBody);
-  const root = group(chair.spin, chair.base);
+  for (const a of arms) body.add(a.upper, a.fore, a.hand);
 
-  const typing = q(0.12, 0, 0), lap = q(0.5, 0, 0), up = q(-Math.PI / 2, 0, 0);
-  const pose = { wave: 0, type: 0, rest: 0 };
-  const gaze = { x: 0, y: 0 };
-  const from = V(), wave = V(), rest = V(), turn = new THREE.Quaternion();
-  let blinkAt = 2;
-
-  /**
-   * @param want  { x, z, yaw, wave, type, look: {x, y} }; wave and type are 0..1
-   */
-  function update(t, dt, want) {
-    root.position.x = want.x;
-    root.position.z = want.z;
-    chair.spin.rotation.y = want.yaw;
-    chair.base.rotation.y = want.x * 2.2;
-    pose.wave = damp(pose.wave, want.wave, 7, dt);
-    pose.type = damp(pose.type, want.type, 7, dt);
-    const time = calm ? 0 : t;
-
-    for (const a of arms) {
-      const s = a.side;
-      // Typing: hands hop between keys in small, uneven bursts.
-      const beat = time * 11 + (s > 0 ? 1.7 : 0);
-      const burst = clamp(Math.sin(time * 0.9) * 3 + 2);
-      from.set(
-        s * 0.15 + Math.sin(beat * 0.37) * 0.035 * burst,
-        1.105 + Math.abs(Math.sin(beat)) * 0.03 * burst,
-        0.52 + Math.sin(beat * 0.53) * 0.018 * burst);
-      rest.set(s * 0.17, 0.9, 0.33);
-      a.target.lerpVectors(rest, from, pose.type);
-      a.quat.slerpQuaternions(lap, typing, pose.type);
-      if (s < 0) {
-        const w = Math.sin(time * 7.5);
-        wave.set(-0.66 + w * 0.05, 1.62, 0.16);
-        a.target.lerp(wave, pose.wave);
-        // Swing out in front on the way up so the hand clears the face.
-        a.target.z += Math.sin(pose.wave * Math.PI) * 0.2;
-        a.quat.slerp(turn.copy(q(0, 0, 0.12 - w * 0.32)).multiply(up), pose.wave);
-      }
-      solveArm(a);
-    }
-
-    const breath = Math.sin(time * 1.7);
-    upperBody.position.y = breath * 0.006;
-    upperBody.rotation.x = lerp(0, 0.05, pose.type);
-    gaze.x = damp(gaze.x, want.look.x, 5, dt);
-    gaze.y = damp(gaze.y, want.look.y, 5, dt);
-    neck.rotation.set(-gaze.y + breath * 0.008, gaze.x, Math.sin(time * 0.8) * 0.02 - pose.wave * 0.09);
-
-    if (time > blinkAt + 0.16) blinkAt = time + 1.6 + ((time * 7919) % 1) * 3;
-    const lid = time > blinkAt ? 0.12 : 1;
-    for (const e of eyes) e.scale.y = 0.056 * lid;
-    for (const b of brows) b.position.y = pose.wave * 0.018;
+  const root = group(buildChair(), body);
+  const denim = clay(LOOK.jeans, { roughness: 0.9 });
+  for (const s of [-1, 1]) {
+    const leg = (x, y, z) => smin(
+      capsule(x, y, z, 0.12, 0.72, 0.0, 0.15, 0.71, 0.4, 0.13, 0.108),
+      capsule(x, y, z, 0.15, 0.71, 0.4, 0.17, 0.2, 0.42, 0.104, 0.085), 0.03);
+    root.add(mesh(sculpt((x, y, z) => leg(x * s, y, z), [-0.32, 0.06, -0.17], [0.32, 0.88, 0.56], 0.02), denim));
+    const shoe = mesh(sculpt(shoeSdf, [-0.13, -0.04, -0.13], [0.13, 0.27, 0.3], 0.016), clay(LOOK.shoes), s * 0.17, 0.01, 0.42);
+    root.add(shoe);
   }
 
-  return { root, update };
+  let blinkAt = 2, turn = 0, nod = 0;
+  return {
+    root,
+    /** @returns how hard each hand is pressing, for the keyboard */
+    update(t, dt) {
+      const press = arms.map((a) => {
+        // Hands hop between keys in small, uneven bursts, with pauses to think.
+        const s = a.side, beat = t * 10.5 + (s > 0 ? 1.7 : 0);
+        const busy = clamp(Math.sin(t * 0.8) * 3 + Math.sin(t * 0.31) + 2.1);
+        const down = Math.abs(Math.sin(beat));
+        a.target.set(
+          s * 0.15 + Math.sin(beat * 0.37) * 0.032 * busy,
+          1.128 + down * 0.022 * busy,
+          0.585 + Math.sin(beat * 0.53) * 0.02 * busy);
+        a.hand.rotation.set(0.1 - down * 0.07 * busy, -s * 0.12, 0);
+        solveArm(a);
+        return { side: s, x: a.target.x, busy, down: 1 - down };
+      });
+      body.position.y = Math.sin(t * 1.6) * 0.004;
+      body.rotation.x = 0.045;
+      // Eyes drift across the wide screen, with the odd glance at the keys.
+      const glance = Math.sin(t * 0.43) > 0.86 ? 0.24 : 0;
+      turn = damp(turn, Math.sin(t * 0.37) * 0.16 + Math.sin(t * 0.9) * 0.04, 3, dt);
+      nod = damp(nod, glance + 0.02, 4, dt);
+      head.rotation.set(nod + Math.sin(t * 1.6) * 0.006, turn, Math.sin(t * 0.5) * 0.018);
+      if (t > blinkAt + 0.15) blinkAt = t + 1.8 + ((t * 7919) % 1) * 3;
+      for (const e of eyes) e.scale.y = t > blinkAt ? 0.006 : 0.043;
+      return press;
+    },
+  };
 }

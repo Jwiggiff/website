@@ -1,24 +1,12 @@
-$wide: "(min-width: 821px) and (min-aspect-ratio: 105/100)";
-
 :root {
-  --ink: #20224a;
-  --blue: #3d50dc;
-  --yellow: #ffc531;
-  --page: #cfeaff;
-  --on-page: var(--ink);
-  color-scheme: light;
-  background: var(--page);
-  scroll-behavior: smooth;
+  color-scheme: dark;
+  background: #08080e;
 }
-:root.night { --on-page: #fff; --bar: #3a3e7c; }
-
 * { box-sizing: border-box; margin: 0; }
+body { font-family: "Onest Variable", system-ui, sans-serif; color: #fff; }
 
-body {
-  font: 400 1.0625rem/1.55 "Onest Variable", system-ui, sans-serif;
-  color: var(--ink);
-  -webkit-font-smoothing: antialiased;
-}
+// The page is only a scroll track; everything visible is drawn on the canvas.
+main { height: 400lvh; }
 
 canvas {
   position: fixed;
@@ -26,158 +14,19 @@ canvas {
   width: 100%;
   height: 100lvh;
   opacity: 0;
-  transition: opacity 0.7s;
+  transition: opacity 1.2s;
 }
 .ready canvas { opacity: 1; }
-.flat canvas { display: none; }
 
-main { position: relative; pointer-events: none; }
-.card, .open { pointer-events: auto; }
-
-h1, h2 {
-  font-family: "Bagel Fat One", system-ui, sans-serif;
-  font-weight: 400;
-  text-wrap: balance;
-}
-
-a { color: inherit; text-underline-offset: 0.2em; }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
-.night .open :focus-visible { outline-color: var(--yellow); }
-
-/* ---------- Header ---------- */
-
-header {
-  position: fixed;
-  z-index: 2;
-  inset: 16px 16px auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  pointer-events: none;
-
-  > * {
-    pointer-events: auto;
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    border-radius: 22px;
-    background: var(--bar, var(--ink));
-    color: #fff;
-    transition: background 0.4s;
-  }
-  a { text-decoration: none; }
-}
-.home { padding: 0 18px; gap: 10px; }
-.who { font-family: "Bagel Fat One", system-ui, sans-serif; font-size: 1.2rem; }
-.clock { min-width: 4.9em; font-size: 0.9rem; font-variant-numeric: tabular-nums; color: var(--yellow); }
-nav {
-  padding: 4px;
-  a {
-    display: flex;
-    align-items: center;
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 18px;
-    font-size: 0.94rem;
-    font-weight: 500;
-    white-space: nowrap;
-    &:hover { background: #4d5296; }
-    &[aria-current] { background: #fff; color: var(--ink); }
-  }
-}
-
-/* ---------- Stops ---------- */
-
-// The negative margin makes nav links land mid-stop, where the camera rests.
-.stop { min-height: 175lvh; padding: 0 16px; scroll-margin-top: -37.5lvh; }
-
-.card, .open {
-  position: sticky;
-  top: auto;
-  max-width: 27rem;
-}
-.card {
-  padding: 26px 28px 28px;
-  border-radius: 26px;
-  background: #fff;
-  h2 { font-size: clamp(1.7rem, 1.3rem + 1.3vw, 2.35rem); line-height: 1.08; margin-bottom: 0.4em; }
-}
-.meta { font-weight: 650; margin-bottom: 0.35em; }
-
-.open {
-  color: var(--on-page);
-  transition: color 0.4s;
-  h1 { font-size: clamp(3.6rem, 7.4vw, 8rem); line-height: 0.86; margin-bottom: 0.24em; }
-  h2 { font-size: clamp(2.8rem, 5.4vw, 5.2rem); line-height: 0.92; margin-bottom: 0.3em; }
-  p { font-size: 1.2rem; max-width: 25rem; text-wrap: pretty; }
-}
-
-.hero { min-height: 150lvh; scroll-margin-top: 0; }
-.end { min-height: 100svh; scroll-margin-top: 0; }
-
-.button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--yellow);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 650;
-  text-decoration: none;
-  cursor: pointer;
-  touch-action: manipulation;
-  user-select: none;
-  &:hover { background: #ffd566; }
-  &:active { transform: scale(0.97); }
-}
-.jump { min-width: 8.2rem; justify-content: center; }
-.actions { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
-.note { font-size: 0.94rem; }
-.link { display: inline-block; margin-top: 14px; font-weight: 650; color: var(--blue); }
-.end .button { margin-top: 1.4rem; }
-.links { display: flex; gap: 22px; margin-top: 1.2rem; a { padding: 6px 0; font-weight: 550; } }
-
-.fallback { display: none; }
-
-@media #{$wide} {
-  .stop { padding: 0 clamp(24px, 5vw, 88px); display: flex; align-items: flex-start; }
-  .stop.right { justify-content: flex-end; }
-  .card, .open { top: 50vh; translate: 0 -50%; margin: 50vh 0; width: 36vw; }
-  .open { max-width: none; width: 34vw; }
-  .end { align-items: center; .open { position: static; translate: none; margin: 0; } }
-}
-
-@media not all and #{$wide} {
-  .stop { display: flex; flex-direction: column; justify-content: flex-end; }
-  .card { bottom: 16px; margin: 60lvh auto 24lvh; width: 100%; max-width: 32rem; padding: 20px 22px 22px; }
-  .open { max-width: 32rem; }
-  .open p { font-size: 1.08rem; }
-  .hero { justify-content: flex-start; padding-top: 84px; .open { top: 84px; } }
-  .end { justify-content: flex-start; padding-top: 84px; }
-  nav a { padding: 0 11px; font-size: 0.88rem; }
-}
-@media (max-width: 430px) {
-  .who { display: none; }
-  .home { padding: 0 12px; }
-  .clock { min-width: 0; font-size: 0.82rem; }
-  header { inset: 12px 10px auto; }
-  nav a { padding: 0 9px; font-size: 0.84rem; }
-}
-
-/* ---------- Without WebGL ---------- */
-
+// The name isn't part of the picture yet, but search engines, screen readers
+// and browsers without WebGL still get it.
+h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .flat {
-  .stop { min-height: 0; scroll-margin-top: 60px; padding-block: 28px; }
-  .hero { padding-top: 120px; }
-  .card, .open { position: static; margin: 0; translate: none; }
-  .fallback { display: block; width: 100%; height: auto; margin-top: 16px; border-radius: 12px; }
+  height: 100svh;
+  display: grid;
+  place-items: center;
+  canvas { display: none; }
+  h1 { position: static; width: auto; height: auto; clip-path: none; font-size: clamp(2.5rem, 9vw, 6rem); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root { scroll-behavior: auto; }
-  canvas, .open { transition: none; }
-}
+@media (prefers-reduced-motion: reduce) { canvas { transition: none; } }
