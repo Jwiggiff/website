@@ -11,8 +11,10 @@ export function matte(opts) {
   const material = new THREE.MeshLambertMaterial(opts);
   material.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-      vec3 facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-      normal = normalize(mix(normal, facet, ${FACET.toFixed(2)}));`);
+      vec3 facet = cross(dFdx(vViewPosition), dFdy(vViewPosition));
+      float area = length(facet);
+      // Slivers can have no area at all, and dividing by it leaves black dots
+      if (area > 0.0) normal = normalize(mix(normal, facet / area, ${FACET.toFixed(2)}));`);
   };
   return material;
 }

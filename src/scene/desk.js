@@ -6,9 +6,9 @@ import { ball, box, clamp, cyl, group, lathe, matte, mesh, paint, random, tube }
 import { ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
 
 export const TOP = 1;
-const BLACK = paint("#463a50");
-const SOFT = paint("#4b3e55");
-const METAL = paint("#554661");
+const BLACK = paint("#3e4765");
+const SOFT = paint("#424b6b");
+const METAL = paint("#495477");
 
 /* ---------- Table ---------- */
 
@@ -39,10 +39,10 @@ function createTable() {
   for (const [x, z] of [[-1.38, -0.74], [1.02, -0.8]]) {
     const ring = mesh(new THREE.TorusGeometry(0.075, 0.009, 6, 20), paint("#a9a9b2"), x, TOP + 0.003, z);
     ring.rotation.x = Math.PI / 2;
-    root.add(ring, cyl(0.07, 0.07, 0.006, "#62516f", x, TOP + 0.001, z));
+    root.add(ring, cyl(0.07, 0.07, 0.006, "#535f87", x, TOP + 0.001, z));
   }
   // Desk mat with a stitched edge
-  root.add(mesh(slab(-1.35, 1.35, -0.29, 0.56, [0.05, 0.05, 0.05, 0.05], 0.012, 0.004), "#5d4c6a", 0, TOP, 0));
+  root.add(mesh(slab(-1.35, 1.35, -0.29, 0.56, [0.05, 0.05, 0.05, 0.05], 0.012, 0.004), "#4f5a81", 0, TOP, 0));
   root.add(mesh(slab(-1.335, 1.335, -0.275, 0.545, [0.04, 0.04, 0.04, 0.04], 0.012, 0.003), SOFT, 0, TOP + 0.0015, 0));
   return root;
 }
@@ -94,7 +94,7 @@ function createKeyboard() {
       x += size * U;
     });
   });
-  const tones = ["#4a4457", "#61506e"];
+  const tones = ["#454f70", "#525e86"];
   const color = (k) => {
     if (k.label === "Esc") return "#f0568f";
     if (k.label === "⏎") return "#8d7ad6";
@@ -153,13 +153,13 @@ const mouseSdf = (x, y, z) => {
 
 function createMouse() {
   const steel = paint("#c9ccd4");
-  const shell = mesh(sculpt(mouseSdf, [-0.13, -0.015, -0.14], [0.09, 0.115, 0.16], 0.0032), paint("#4a4352", { vertexColors: true }));
+  const shell = mesh(sculpt(mouseSdf, [-0.13, -0.015, -0.14], [0.09, 0.115, 0.16], 0.0032), paint("#424c6c", { vertexColors: true }));
   const wheel = cyl(0.024, 0.024, 0.014, steel, 0.004, 0.044, -0.082);
   wheel.rotation.z = Math.PI / 2;
   const thumbWheel = cyl(0.014, 0.014, 0.016, steel, -0.057, 0.045, -0.012);
   thumbWheel.rotation.x = Math.PI / 2;
   // The split between the two main buttons, following the shell
-  const seam = tube([-0.108, -0.09, -0.06, -0.03].map((z) => touch(mouseSdf, new THREE.Vector3(0.004, 0.3, z), new THREE.Vector3(0, -1, 0))), 0.0022, "#46394f");
+  const seam = tube([-0.108, -0.09, -0.06, -0.03].map((z) => touch(mouseSdf, new THREE.Vector3(0.004, 0.3, z), new THREE.Vector3(0, -1, 0))), 0.0022, "#3d4664");
   const root = group(shell, wheel, thumbWheel, seam);
   root.scale.setScalar(1.25);
   root.position.set(0.8, TOP + 0.013, 0.24);
@@ -171,8 +171,8 @@ function createMouse() {
 
 function createSpeaker(x, z, yaw) {
   const face = group(
-    cyl(0.079, 0.085, 0.02, "#3e3346", 0, 0, 0.133),
-    mesh(new THREE.TorusGeometry(0.078, 0.01, 6, 20), paint("#564762"), 0, 0, 0.142));
+    cyl(0.079, 0.085, 0.02, "#38405b", 0, 0, 0.133),
+    mesh(new THREE.TorusGeometry(0.078, 0.01, 6, 20), paint("#4a5579"), 0, 0, 0.142));
   face.children[0].rotation.x = Math.PI / 2;
   const cone = ball(0.054, paint("#c98f62"), 0, 0, 0.13);
   cone.scale.z = 0.5;
@@ -192,7 +192,7 @@ function createRubiks() {
   // A few turns away from solved, so there's something left to do.
   const rnd = random(17), names = Object.values(colors);
   const pick = (own) => (rnd() < 0.5 ? own : names[Math.floor(rnd() * 6)]);
-  const cube = group(box(S * 0.985, S * 0.985, S * 0.985, "#3e3347", 0, 0, 0, 0.014));
+  const cube = group(box(S * 0.985, S * 0.985, S * 0.985, "#38405b", 0, 0, 0, 0.014));
   const faces = [["px", [0, Math.PI / 2, 0]], ["nx", [0, -Math.PI / 2, 0]], ["py", [-Math.PI / 2, 0, 0]], ["ny", [Math.PI / 2, 0, 0]], ["pz", [0, 0, 0]], ["nz", [0, Math.PI, 0]]];
   for (const [name, rot] of faces) {
     const side = new THREE.Group();
@@ -204,7 +204,7 @@ function createRubiks() {
   }
   cube.position.y = 0.2;
   cube.rotation.set(0.62, 0.0, 0.0);
-  const root = group(cube, cyl(0.045, 0.1, 0.065, "#42374b", 0, 0.032, 0, 4), box(0.17, 0.012, 0.13, "#42374b", 0, 0.006, 0.01, 0.005));
+  const root = group(cube, cyl(0.045, 0.1, 0.065, "#3b4460", 0, 0.032, 0, 4), box(0.17, 0.012, 0.13, "#3b4460", 0, 0.006, 0.01, 0.005));
   root.children[1].rotation.y = Math.PI / 4;
   root.position.set(0.36, TOP, -0.41);
   root.rotation.y = 0.5;
@@ -234,7 +234,7 @@ function createPrint() {
 
 /* ---------- Ducks ---------- */
 
-const DUCK = paint("#ffc928"), BEAK = paint("#ff7f2a"), INK = paint("#403448");
+const DUCK = paint("#ffc928"), BEAK = paint("#ff7f2a"), INK = paint("#39415d");
 
 function createDuck({ x, y = TOP, z, yaw, size, shades }) {
   const body = mesh(new THREE.SphereGeometry(1, 26, 18), DUCK, 0, 0.066, 0);
@@ -310,7 +310,7 @@ function createGrass() {
 }
 
 function createTower() {
-  const W = 0.92, H = 0.74, D = 0.44, dark = paint("#41364a");
+  const W = 0.92, H = 0.74, D = 0.44, dark = paint("#3a435f");
   const shell = group(
     box(W, 0.03, D, BLACK, 0, H, 0, 0.012), box(W, 0.03, D, BLACK, 0, 0.05, 0, 0.012),
     box(0.03, H - 0.02, D, BLACK, W / 2 - 0.015, H / 2 + 0.025, 0, 0.012), box(0.03, H - 0.02, D, BLACK, -W / 2 + 0.015, H / 2 + 0.025, 0, 0.012),
@@ -318,27 +318,27 @@ function createTower() {
   for (const x of [-0.38, 0.38]) for (const z of [-0.15, 0.15]) shell.add(box(0.09, 0.04, 0.06, BLACK, x, 0.02, z, 0.01));
   const glow = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
   // Motherboard, memory, graphics card, cooler, drive
-  shell.add(box(0.5, 0.52, 0.015, "#4e4058", -0.14, 0.44, -D / 2 + 0.035, 0.004));
+  shell.add(box(0.5, 0.52, 0.015, "#434d6e", -0.14, 0.44, -D / 2 + 0.035, 0.004));
   for (let i = 0; i < 4; i++) {
-    shell.add(box(0.017, 0.22, 0.05, "#5e4d6a", 0.02 + i * 0.03, 0.52, -0.15, 0.003));
+    shell.add(box(0.017, 0.22, 0.05, "#4f5b81", 0.02 + i * 0.03, 0.52, -0.15, 0.003));
     const strip = new THREE.Mesh(new THREE.BoxGeometry(0.0125, 0.215, 0.014), glow(["#7f6bff", "#9d7bff", "#6f8bff", "#b58cff"][i]));
     strip.position.set(0.02 + i * 0.03, 0.52, -0.118);
     shell.add(strip);
   }
-  shell.add(box(0.56, 0.055, 0.2, "#5b4b67", -0.13, 0.27, -0.08, 0.01), box(0.5, 0.008, 0.012, glow("#8f7bff"), -0.13, 0.302, 0.02, 0.002));
+  shell.add(box(0.56, 0.055, 0.2, "#4d597e", -0.13, 0.27, -0.08, 0.01), box(0.5, 0.008, 0.012, glow("#8f7bff"), -0.13, 0.302, 0.02, 0.002));
   const fans = [];
   const fan = (x, y, z, r, turn) => {
     const ring = mesh(new THREE.TorusGeometry(r, 0.009, 6, 20), glow("#6e5cff", 0.9));
     ring.castShadow = false;
     const blades = new THREE.Group();
     for (let i = 0; i < 7; i++) {
-      const b = box(r * 0.8, r * 0.36, 0.006, "#655473", r * 0.48, 0, 0, 0.002);
+      const b = box(r * 0.8, r * 0.36, 0.006, "#55628b", r * 0.48, 0, 0, 0.002);
       b.rotation.x = 0.5;
       const arm = group(b);
       arm.rotation.z = (i / 7) * Math.PI * 2;
       blades.add(arm);
     }
-    blades.add(cyl(r * 0.24, r * 0.24, 0.02, "#43374c", 0, 0, 0));
+    blades.add(cyl(r * 0.24, r * 0.24, 0.02, "#3b4461", 0, 0, 0));
     blades.children.at(-1).rotation.x = Math.PI / 2;
     const g = group(ring, blades);
     g.position.set(x, y, z);
@@ -350,7 +350,7 @@ function createTower() {
   fan(0.4, 0.55, 0, 0.12, -Math.PI / 2);
   fan(0.4, 0.27, 0, 0.12, -Math.PI / 2);
   shell.add(box(0.2, 0.25, 0.05, "#a8a8b4", 0.24, 0.5, -0.13, 0.008), box(0.14, 0.13, 0.004, "#f2f2f5", 0.24, 0.52, -0.103, 0.001));
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.03, H - 0.05), matte({ color: "#3c3245", transparent: true, opacity: 0.3 }));
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.03, H - 0.05), matte({ color: "#373f5a", transparent: true, opacity: 0.3 }));
   glass.position.set(0, H / 2 + 0.025, D / 2 - 0.006);
   shell.add(glass);
   const light = new THREE.PointLight("#9d8bff", 1.6, 1.2, 1.6);
@@ -373,7 +373,7 @@ function createMic() {
   root.add(ball(0.034, BLACK, ...elbow), ball(0.028, BLACK, ...tip));
   // Microphone in its shock mount, pop filter towards Josh
   const mic = group(
-    mesh(new THREE.CapsuleGeometry(0.07, 0.11, 4, 12), paint("#51425c"), 0, 0.06, 0),
+    mesh(new THREE.CapsuleGeometry(0.07, 0.11, 4, 12), paint("#465072"), 0, 0.06, 0),
     cyl(0.05, 0.046, 0.17, paint("#6d6d78"), 0, -0.12, 0));
   for (const y of [-0.05, -0.17]) {
     const ring = mesh(new THREE.TorusGeometry(0.092, 0.009, 6, 18), BLACK, 0, y, 0);
@@ -382,19 +382,19 @@ function createMic() {
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2, b = a + 0.5;
-    mic.add(tube([[Math.cos(a) * 0.09, -0.05, Math.sin(a) * 0.09], [Math.cos(b) * 0.05, -0.11, Math.sin(b) * 0.05], [Math.cos(a) * 0.09, -0.17, Math.sin(a) * 0.09]], 0.0035, "#3b3143"));
+    mic.add(tube([[Math.cos(a) * 0.09, -0.05, Math.sin(a) * 0.09], [Math.cos(b) * 0.05, -0.11, Math.sin(b) * 0.05], [Math.cos(a) * 0.09, -0.17, Math.sin(a) * 0.09]], 0.0035, "#363e58"));
   }
-  const filter = group(mesh(new THREE.TorusGeometry(0.125, 0.01, 6, 24), BLACK), mesh(new THREE.CircleGeometry(0.122, 48), matte({ color: "#554661", transparent: true, opacity: 0.82, side: THREE.DoubleSide })));
+  const filter = group(mesh(new THREE.TorusGeometry(0.125, 0.01, 6, 24), BLACK), mesh(new THREE.CircleGeometry(0.122, 48), matte({ color: "#495477", transparent: true, opacity: 0.82, side: THREE.DoubleSide })));
   filter.position.set(0, 0.06, 0.17);
   mic.add(filter, tube([[0, -0.07, 0.09], [0, -0.1, 0.17], [0, -0.065, 0.17]], 0.007, BLACK), tube([[0, 0.02, -0.09], [0.0, 0.14, -0.13], [0, 0.2, -0.05]], 0.009, METAL));
   mic.position.set(tip[0], tip[1] - 0.23, tip[2] + 0.02);
   mic.rotation.y = -1.0;
-  root.add(mic, tube([[1.86, 1.47, 0.14], [1.9, 1.2, 0.16], [2.0, 1.03, 0.1], [2.14, 1.04, -0.05], [2.2, 1.02, -0.2]], 0.009, "#3e3346"));
+  root.add(mic, tube([[1.86, 1.47, 0.14], [1.9, 1.2, 0.16], [2.0, 1.03, 0.1], [2.14, 1.04, -0.05], [2.2, 1.02, -0.2]], 0.009, "#38405b"));
   return root;
 }
 
 function createCharger() {
-  const phone = group(box(0.15, 0.3, 0.018, "#635170", 0, 0.16, 0, 0.008), box(0.136, 0.284, 0.002, paint("#725e82"), 0, 0.16, 0.0096, 0.0008));
+  const phone = group(box(0.15, 0.3, 0.018, "#535f87", 0, 0.16, 0, 0.008), box(0.136, 0.284, 0.002, paint("#5f6d9b"), 0, 0.16, 0.0096, 0.0008));
   phone.rotation.x = -0.3;
   phone.position.set(0, 0.025, 0.04);
   const root = group(box(0.17, 0.022, 0.18, BLACK, 0, 0.011, 0, 0.009), box(0.17, 0.02, 0.03, BLACK, 0, 0.03, 0.055, 0.008), phone);

@@ -1,6 +1,6 @@
 # joshfriedman.dev
 
-Me at my desk, floating in a warm nowhere, in 3D. It opens looking down from behind my right
+Me at my desk, floating in a dark blue nowhere, in 3D. It opens looking down from behind my right
 shoulder, and scrolling brings the camera in over it. Click the ducks.
 
 Built with three.js, React and Vite. Everything is modelled in code, so there

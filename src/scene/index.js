@@ -22,7 +22,8 @@ export async function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  let ratio = Math.min(devicePixelRatio, 2);
+  let ratio = Math.min(devicePixelRatio, 2.5);
+  const softest = Math.min(devicePixelRatio, 1.5);
 
   const scene = new THREE.Scene();
 
@@ -91,7 +92,8 @@ export async function createScene(canvas) {
   };
 
   /* ---------- Loop ---------- */
-  let time = 0, previous = performance.now(), raf = 0, slow = 0, u = readScroll();
+  const started = performance.now();
+  let time = 0, previous = started, raf = 0, slow = 0, u = readScroll();
   const step = (dt) => {
     // Reduced motion keeps the scroll-driven camera but stills everything else.
     if (!calm) time += dt;
@@ -106,10 +108,12 @@ export async function createScene(canvas) {
     const raw = (now - previous) / 1000;
     previous = now;
     if (raw > 0.5) return;
-    // If the device can't keep up, trade sharpness for smoothness.
-    slow = damp(slow, raw > 0.026 ? 1 : 0, 1, raw);
-    if (slow > 0.75 && ratio > 0.8) {
-      ratio = Math.max(0.8, ratio * 0.8);
+    // If the device really can't keep up, trade a little sharpness for smoothness.
+    // 30fps doesn't count: phones cap themselves there to save power. Nor do the
+    // first few seconds, while everything is still loading.
+    slow = now - started < 3000 ? 0 : damp(slow, raw > 0.042 ? 1 : 0, 1, raw);
+    if (slow > 0.75 && ratio > softest) {
+      ratio = Math.max(softest, ratio * 0.85);
       slow = 0;
       resize();
     }

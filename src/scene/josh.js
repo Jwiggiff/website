@@ -168,7 +168,7 @@ function buildHead() {
     const eye = group(
       ball(1, paint("#ffffff")),
       ball(0.62, paint(LOOK.iris), 0, 0, 0.5),
-      ball(0.36, paint("#3f3448"), 0, 0, 0.82),
+      ball(0.36, paint("#39415d"), 0, 0, 0.82),
       ball(0.12, paint("#ffffff", { emissive: "#ffffff" }), 0.2, 0.25, 1.12),
       mesh(new THREE.SphereGeometry(1.2, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), paint(LOOK.skin)));
     eye.children.at(-1).rotation.x = 0.2;
@@ -220,7 +220,7 @@ function buildArm(side) {
   const fore = group(mesh(limb(FORE - 0.02, 0.071, 0.046), SKIN));
   if (side > 0) {
     // Gold watch, black strap, left wrist
-    const strap = mesh(new THREE.CylinderGeometry(0.056, 0.0575, 0.042, 32), paint("#41364a"), 0, 0, FORE - 0.075);
+    const strap = mesh(new THREE.CylinderGeometry(0.056, 0.0575, 0.042, 32), paint("#3a435f"), 0, 0, FORE - 0.075);
     strap.rotation.x = Math.PI / 2;
     const gold = paint("#d9a441");
     fore.add(strap, cyl(0.04, 0.042, 0.018, gold, 0, 0.058, FORE - 0.075), cyl(0.033, 0.033, 0.003, paint("#b98b45"), 0, 0.0685, FORE - 0.075));
@@ -249,17 +249,17 @@ function solveArm({ side, shoulder, target, upper, fore, hand }) {
 /* ---------- Chair ---------- */
 
 function buildChair() {
-  const fabric = paint("#544660"), metal = paint("#776287");
+  const fabric = paint("#495377"), metal = paint("#63719f");
   const back = mesh(sculpt((x, y, z) => {
     // A curved, softly padded shell
     const bend = z + 0.36 - x * x * 0.55 + (y - 0.95) * 0.12;
     const px = Math.max(0, Math.abs(x) - 0.2), py = Math.max(0, Math.abs(y - 0.95) - 0.14);
     return smax(Math.hypot(px, py) - 0.09, Math.abs(bend) - 0.032, 0.045);
-  }, [-0.36, 0.66, -0.48], [0.36, 1.25, -0.18], 0.017), clay("#544660"));
+  }, [-0.36, 0.66, -0.48], [0.36, 1.25, -0.18], 0.017), clay("#495377"));
   const chair = group(back, box(0.64, 0.12, 0.6, fabric, 0, 0.555, 0.03, 0.055), tube([[0, 0.5, -0.15], [0, 0.52, -0.38], [0, 0.85, -0.41]], 0.028, metal), cyl(0.035, 0.035, 0.38, metal, 0, 0.32, 0));
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3, x = Math.cos(a), z = Math.sin(a);
-    chair.add(tube([[0, 0.17, 0], [x * 0.18, 0.15, z * 0.18], [x * 0.36, 0.1, z * 0.36]], 0.026, metal), ball(0.048, "#45394f", x * 0.36, 0.048, z * 0.36));
+    chair.add(tube([[0, 0.17, 0], [x * 0.18, 0.15, z * 0.18], [x * 0.36, 0.1, z * 0.36]], 0.026, metal), ball(0.048, "#3d4664", x * 0.36, 0.048, z * 0.36));
   }
   return chair;
 }

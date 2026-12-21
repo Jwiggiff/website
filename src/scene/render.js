@@ -4,9 +4,10 @@ import * as THREE from "three";
 
 const WORLD = {
   // Backdrop colours at the corners of the screen. There is no floor or horizon.
-  topLeft: "#f7b98d", topRight: "#f3a27c", bottomLeft: "#f0977a", bottomRight: "#e4817a",
-  shadow: "#a8405a", // shadows are the backdrop, deepened, never grey
-  occlusion: "#8a3354",
+  topLeft: "#0d1533", topRight: "#091028", bottomLeft: "#070c20", bottomRight: "#050817",
+  pool: "#2c4390", // faint light on the ground, so shadows have something to fall on
+  shadow: "#050817",
+  occlusion: "#1b2250",
 };
 
 const quad = (material) => {
@@ -29,7 +30,7 @@ function backdrop() {
 }
 
 function light(scene) {
-  const sun = new THREE.DirectionalLight("#fff0d8", 2.1);
+  const sun = new THREE.DirectionalLight("#fff0dc", 2.3);
   sun.position.set(3.4, 6.4, 3.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -37,8 +38,10 @@ function light(scene) {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
   sun.shadow.radius = 7;
-  // The backdrop bounces back up into everything
-  scene.add(sun, new THREE.HemisphereLight("#fff2ee", "#f39b7e", 1.95));
+  // A cool light from behind picks dark shapes out of the dark
+  const rim = new THREE.DirectionalLight("#6f92ff", 1.5);
+  rim.position.set(-4, 3.2, -4.5);
+  scene.add(sun, rim, new THREE.HemisphereLight("#e6ebff", "#5f74bd", 1.6));
 }
 
 export function dress(renderer, scene) {
@@ -47,7 +50,16 @@ export function dress(renderer, scene) {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.ShadowMaterial({ color: WORLD.shadow, opacity: 0.6 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
-  scene.add(sky, floor);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    uniforms: { tint: color(WORLD.pool) },
+    fragmentShader: `varying vec2 vUv; uniform vec3 tint;
+      void main() { float d = clamp(1.0 - length(vUv - 0.5) * 2.0, 0.0, 1.0); gl_FragColor = vec4(tint, d * d * (3.0 - 2.0 * d) * 0.34); }`,
+  }));
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(0, -0.004, 0.3);
+  pool.renderOrder = -5;
+  scene.add(sky, pool, floor);
 
   const frame = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
@@ -103,6 +115,8 @@ export function dress(renderer, scene) {
         vec3 c = texture2D(tFrame, vUv).rgb;
         gl_FragColor = vec4(c * mix(tint, vec3(1.0), sum / weight), 1.0);
         #include <colorspace_fragment>
+        // Dither, or the dark gradients show bands
+        gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
       }`,
   }));
   const gathering = new THREE.Scene().add(gather), finishing = new THREE.Scene().add(finish);
