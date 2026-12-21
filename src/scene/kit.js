@@ -3,11 +3,24 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 const cache = new Map();
-export const freshPaint = () => cache.clear();
+
+// One material for everything: no highlights, and normals halfway between smooth
+// and faceted, so shapes read as low poly with the edges sanded down.
+const FACET = 0.5;
+export function matte(opts) {
+  const material = new THREE.MeshLambertMaterial(opts);
+  material.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      vec3 facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+      normal = normalize(mix(normal, facet, ${FACET.toFixed(2)}));`);
+  };
+  return material;
+}
+
 export function paint(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (!cache.has(key))
-    cache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.72, ...opts }));
+    cache.set(key, matte({ color, ...opts }));
   return cache.get(key);
 }
 
@@ -19,23 +32,23 @@ export function mesh(geometry, material, x = 0, y = 0, z = 0) {
 }
 
 export const box = (w, h, d, material, x, y, z, r = 0.02) =>
-  mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), material, x, y, z);
+  mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), material, x, y, z);
 
-export const cyl = (r1, r2, h, material, x, y, z, seg = 32) =>
+export const cyl = (r1, r2, h, material, x, y, z, seg = 16) =>
   mesh(new THREE.CylinderGeometry(r1, r2, h, seg), material, x, y, z);
 
 export const ball = (r, material, x, y, z) =>
-  mesh(new THREE.SphereGeometry(r, 28, 20), material, x, y, z);
+  mesh(new THREE.SphereGeometry(r, 14, 10), material, x, y, z);
 
 export const tube = (points, r, material, closed = false) =>
   mesh(
     new THREE.TubeGeometry(
       new THREE.CatmullRomCurve3(points.map((p) => (p.isVector3 ? p : new THREE.Vector3(...p))), closed),
-      Math.max(12, points.length * 8), r, 10, closed),
+      Math.max(8, points.length * 4), r, 7, closed),
     material);
 
 export const lathe = (profile, material, x, y, z) =>
-  mesh(new THREE.LatheGeometry(profile.map(([a, b]) => new THREE.Vector2(a, b)), 40), material, x, y, z);
+  mesh(new THREE.LatheGeometry(profile.map(([a, b]) => new THREE.Vector2(a, b)), 16), material, x, y, z);
 
 export const group = (...children) => {
   const g = new THREE.Group();

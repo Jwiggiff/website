@@ -1,17 +1,16 @@
 # joshfriedman.dev
 
-Me at my desk, in the dark, in 3D. It opens looking down from behind my right
+Me at my desk, floating in a warm nowhere, in 3D. It opens looking down from behind my right
 shoulder, and scrolling brings the camera in over it. Click the ducks.
-
-A style picker sits at the bottom while the look is being chosen: `src/looks.js`
-lists the options and `src/scene/looks.js` defines them.
 
 Built with three.js, React and Vite. Everything is modelled in code, so there
 are no 3D files to export.
 
 | What | Where |
 | --- | --- |
-| Camera move and lighting | `src/scene/index.js` |
+| Camera move | `src/scene/index.js` |
+| Colours, light and soft shadows | `src/scene/render.js` |
+| The matte material and basic shapes | `src/scene/kit.js` |
 | Me | `src/scene/josh.js` |
 | The desk and everything on it | `src/scene/desk.js` |
 | What's on the monitor | `src/scene/wallpaper.js` |

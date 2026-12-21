@@ -2,13 +2,13 @@
 // is towards -z, and he sits at +z.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ball, box, canvasTexture, clamp, cyl, group, lathe, mesh, paint, random, tube } from "./kit.js";
+import { ball, box, clamp, cyl, group, lathe, matte, mesh, paint, random, tube } from "./kit.js";
 import { ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
 
 export const TOP = 1;
-const BLACK = paint("#1b1b21", { roughness: 0.55 });
-const SOFT = paint("#202027", { roughness: 0.9 });
-const METAL = paint("#2b2b33", { roughness: 0.4, metalness: 0.4 });
+const BLACK = paint("#463a50");
+const SOFT = paint("#4b3e55");
+const METAL = paint("#554661");
 
 /* ---------- Table ---------- */
 
@@ -26,30 +26,10 @@ const slab = (x0, x1, z0, z1, corners, depth, bevel) => {
   return g;
 };
 
-const wood = (base, streaks, seed) => {
-  const { texture } = canvasTexture(1024, 512, (ctx, w, h) => {
-    const rnd = random(seed);
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 110; i++) {
-      const y = rnd() * h, wob = 3 + rnd() * 9, f = 0.004 + rnd() * 0.006, p = rnd() * 6;
-      ctx.strokeStyle = streaks[i % streaks.length];
-      ctx.globalAlpha = 0.12 + rnd() * 0.3;
-      ctx.lineWidth = 0.8 + rnd() * 3.5;
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 16) ctx.lineTo(x, y + Math.sin(x * f + p) * wob);
-      ctx.stroke();
-    }
-  });
-  texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
-  texture.repeat.set(0.42, 0.84);
-  return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.42 });
-};
-
 function createTable() {
   const root = group(
-    mesh(slab(-2.3, 2.3, -0.33, 0.64, [0.2, 0.2, 0.004, 0.004], 0.08, 0.018), wood("#6e3c25", ["#432013", "#925532", "#542c19"], 2), 0, TOP - 0.08, 0),
-    mesh(slab(-2.3, 2.3, -1.0, -0.336, [0.004, 0.004, 0.2, 0.2], 0.08, 0.018), wood("#2b1a18", ["#1a0f0e", "#40282a"], 5), 0, TOP - 0.08, 0));
+    mesh(slab(-2.3, 2.3, -0.33, 0.64, [0.2, 0.2, 0.004, 0.004], 0.08, 0.018), "#a8623f", 0, TOP - 0.08, 0),
+    mesh(slab(-2.3, 2.3, -1.0, -0.336, [0.004, 0.004, 0.2, 0.2], 0.08, 0.018), "#5c3a42", 0, TOP - 0.08, 0));
   for (const s of [-1, 1])
     root.add(
       box(0.17, 0.86, 0.11, METAL, s * 1.6, 0.47, -0.2, 0.012),
@@ -57,12 +37,12 @@ function createTable() {
       box(0.12, 0.05, 1.2, METAL, s * 1.6, 0.893, -0.18, 0.01));
   root.add(box(3.2, 0.05, 0.1, METAL, 0, 0.885, -0.2, 0.01));
   for (const [x, z] of [[-1.38, -0.74], [1.02, -0.8]]) {
-    const ring = mesh(new THREE.TorusGeometry(0.075, 0.009, 12, 40), paint("#a9a9b2", { roughness: 0.3, metalness: 0.6 }), x, TOP + 0.003, z);
+    const ring = mesh(new THREE.TorusGeometry(0.075, 0.009, 6, 20), paint("#a9a9b2"), x, TOP + 0.003, z);
     ring.rotation.x = Math.PI / 2;
-    root.add(ring, cyl(0.07, 0.07, 0.006, "#3a3a42", x, TOP + 0.001, z));
+    root.add(ring, cyl(0.07, 0.07, 0.006, "#62516f", x, TOP + 0.001, z));
   }
   // Desk mat with a stitched edge
-  root.add(mesh(slab(-1.35, 1.35, -0.29, 0.56, [0.05, 0.05, 0.05, 0.05], 0.012, 0.004), "#33333d", 0, TOP, 0));
+  root.add(mesh(slab(-1.35, 1.35, -0.29, 0.56, [0.05, 0.05, 0.05, 0.05], 0.012, 0.004), "#5d4c6a", 0, TOP, 0));
   root.add(mesh(slab(-1.335, 1.335, -0.275, 0.545, [0.04, 0.04, 0.04, 0.04], 0.012, 0.003), SOFT, 0, TOP + 0.0015, 0));
   return root;
 }
@@ -77,7 +57,7 @@ function createMonitor(texture) {
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
   screen.position.z = -0.0035;
   // Light bar
-  const bar = mesh(new THREE.CapsuleGeometry(0.034, 1.24, 8, 20), BLACK, -0.12, h / 2 + 0.085, 0.035);
+  const bar = mesh(new THREE.CapsuleGeometry(0.034, 1.24, 4, 12), BLACK, -0.12, h / 2 + 0.085, 0.035);
   bar.rotation.z = Math.PI / 2;
   const led = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.008, 0.02), new THREE.MeshBasicMaterial({ color: "#ffe9c4", toneMapped: false }));
   led.position.set(-0.12, h / 2 + 0.053, 0.044);
@@ -114,7 +94,7 @@ function createKeyboard() {
       x += size * U;
     });
   });
-  const tones = ["#4a4457", "#393445"];
+  const tones = ["#4a4457", "#61506e"];
   const color = (k) => {
     if (k.label === "Esc") return "#f0568f";
     if (k.label === "⏎") return "#8d7ad6";
@@ -125,7 +105,7 @@ function createKeyboard() {
   const root = group(box(w + 0.07, 0.06, d + 0.07, BLACK, 0, 0.03, 0, 0.018));
   for (const k of keys) {
     // Tapered keycap: a rounded box pinched towards the top
-    const cap = box(k.w, 0.04, U - gap, color(k), k.x, 0.077, k.z, 0.009);
+    const cap = box(k.w, 0.04, U - gap, color(k), k.x, 0.077, k.z, 0.011);
     const p = cap.geometry.attributes.position;
     for (let i = 0; i < p.count; i++)
       if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) - Math.sign(p.getX(i)) * 0.006, p.getY(i), p.getZ(i) - Math.sign(p.getZ(i)) * 0.006);
@@ -134,21 +114,6 @@ function createKeyboard() {
     k.dip = 0;
     root.add(cap);
   }
-  const PX = 1100;
-  const legends = canvasTexture(Math.round(w * PX), Math.round(d * PX), (ctx) => {
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (const k of keys) {
-      if (k.label === "_") continue;
-      ctx.font = `600 ${k.label.length > 1 ? 15 : 25}px "Onest Variable", sans-serif`;
-      ctx.fillStyle = ["Esc", "Del", "⌫", "⏎"].includes(k.label) ? "#fff" : k.w > U || k.r === 0 ? "#6fd3e0" : "#ff8fc0";
-      ctx.fillText(k.label, (k.x + w / 2) * PX, (k.z + d / 2) * PX);
-    }
-  });
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: legends.texture, transparent: true, roughness: 0.6, depthWrite: false }));
-  sheet.rotation.x = -Math.PI / 2;
-  sheet.position.y = 0.0978;
-  root.add(sheet);
   root.position.set(0, TOP + 0.014, 0.265);
   root.rotation.x = 0.05;
 
@@ -187,14 +152,14 @@ const mouseSdf = (x, y, z) => {
 };
 
 function createMouse() {
-  const steel = paint("#c9ccd4", { roughness: 0.25, metalness: 0.75 });
-  const shell = mesh(sculpt(mouseSdf, [-0.13, -0.015, -0.14], [0.09, 0.115, 0.16], 0.0052), paint("#4a4b52", { roughness: 0.75, vertexColors: true }));
+  const steel = paint("#c9ccd4");
+  const shell = mesh(sculpt(mouseSdf, [-0.13, -0.015, -0.14], [0.09, 0.115, 0.16], 0.0032), paint("#4a4352", { vertexColors: true }));
   const wheel = cyl(0.024, 0.024, 0.014, steel, 0.004, 0.044, -0.082);
   wheel.rotation.z = Math.PI / 2;
   const thumbWheel = cyl(0.014, 0.014, 0.016, steel, -0.057, 0.045, -0.012);
   thumbWheel.rotation.x = Math.PI / 2;
   // The split between the two main buttons, following the shell
-  const seam = tube([-0.108, -0.09, -0.06, -0.03].map((z) => touch(mouseSdf, new THREE.Vector3(0.004, 0.3, z), new THREE.Vector3(0, -1, 0))), 0.0022, "#1b1b20");
+  const seam = tube([-0.108, -0.09, -0.06, -0.03].map((z) => touch(mouseSdf, new THREE.Vector3(0.004, 0.3, z), new THREE.Vector3(0, -1, 0))), 0.0022, "#46394f");
   const root = group(shell, wheel, thumbWheel, seam);
   root.scale.setScalar(1.25);
   root.position.set(0.8, TOP + 0.013, 0.24);
@@ -206,10 +171,10 @@ function createMouse() {
 
 function createSpeaker(x, z, yaw) {
   const face = group(
-    cyl(0.079, 0.085, 0.02, "#121217", 0, 0, 0.133),
-    mesh(new THREE.TorusGeometry(0.078, 0.01, 12, 40), paint("#2c2c35"), 0, 0, 0.142));
+    cyl(0.079, 0.085, 0.02, "#3e3346", 0, 0, 0.133),
+    mesh(new THREE.TorusGeometry(0.078, 0.01, 6, 20), paint("#564762"), 0, 0, 0.142));
   face.children[0].rotation.x = Math.PI / 2;
-  const cone = ball(0.054, paint("#c98f62", { roughness: 0.35, metalness: 0.45 }), 0, 0, 0.13);
+  const cone = ball(0.054, paint("#c98f62"), 0, 0, 0.13);
   cone.scale.z = 0.5;
   face.add(cone);
   face.children.forEach((m) => (m.position.z += 0.022));
@@ -227,19 +192,19 @@ function createRubiks() {
   // A few turns away from solved, so there's something left to do.
   const rnd = random(17), names = Object.values(colors);
   const pick = (own) => (rnd() < 0.5 ? own : names[Math.floor(rnd() * 6)]);
-  const cube = group(box(S * 0.985, S * 0.985, S * 0.985, "#131317", 0, 0, 0, 0.014));
+  const cube = group(box(S * 0.985, S * 0.985, S * 0.985, "#3e3347", 0, 0, 0, 0.014));
   const faces = [["px", [0, Math.PI / 2, 0]], ["nx", [0, -Math.PI / 2, 0]], ["py", [-Math.PI / 2, 0, 0]], ["ny", [Math.PI / 2, 0, 0]], ["pz", [0, 0, 0]], ["nz", [0, Math.PI, 0]]];
   for (const [name, rot] of faces) {
     const side = new THREE.Group();
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
-        side.add(box(c * 0.87, c * 0.87, 0.008, paint(i || j ? pick(colors[name]) : colors[name], { roughness: 0.35 }), i * c, j * c, S / 2, 0.0038));
+        side.add(box(c * 0.87, c * 0.87, 0.008, paint(i || j ? pick(colors[name]) : colors[name]), i * c, j * c, S / 2, 0.0038));
     side.rotation.set(...rot);
     cube.add(side);
   }
   cube.position.y = 0.2;
   cube.rotation.set(0.62, 0.0, 0.0);
-  const root = group(cube, cyl(0.045, 0.1, 0.065, "#17171c", 0, 0.032, 0, 4), box(0.17, 0.012, 0.13, "#17171c", 0, 0.006, 0.01, 0.005));
+  const root = group(cube, cyl(0.045, 0.1, 0.065, "#42374b", 0, 0.032, 0, 4), box(0.17, 0.012, 0.13, "#42374b", 0, 0.006, 0.01, 0.005));
   root.children[1].rotation.y = Math.PI / 4;
   root.position.set(0.36, TOP, -0.41);
   root.rotation.y = 0.5;
@@ -253,7 +218,7 @@ function createPrint() {
     [-s, -s, -s], [s, -s, -s], [s, -s, s], [u, -s, s], [u, u, s], [s, u, s], [s, s, s], [s, s, -s], [u, s, -s], [u, -u, -s],
     [-s, -u, -s], [-s, s, -s], [-s, s, s], [-u, s, s], [-u, -u, s], [-s, -u, s], [-s, -s, s], [-s, -s, -s],
   ].map((p) => new THREE.Vector3(...p));
-  const pla = paint("#efece4", { roughness: 0.6 }), g = new THREE.Group(), t = 0.026;
+  const pla = paint("#efece4"), g = new THREE.Group(), t = 0.026;
   for (let i = 0; i < loop.length - 1; i++) {
     const a = loop[i], b = loop[i + 1], mid = a.clone().add(b).multiplyScalar(0.5);
     const len = a.distanceTo(b);
@@ -262,27 +227,27 @@ function createPrint() {
   }
   g.position.y = 0.022 + s + t / 2;
   g.rotation.y = 1.15;
-  const root = group(cyl(0.135, 0.135, 0.02, paint("#b87a45", { roughness: 0.8 }), 0, 0.01, 0, 48), g);
+  const root = group(cyl(0.135, 0.135, 0.02, paint("#b87a45"), 0, 0.01, 0, 48), g);
   root.position.set(-0.34, TOP, -0.42);
   return root;
 }
 
 /* ---------- Ducks ---------- */
 
-const DUCK = paint("#ffc928", { roughness: 0.38 }), BEAK = paint("#ff7f2a", { roughness: 0.4 }), INK = paint("#15131a", { roughness: 0.2 });
+const DUCK = paint("#ffc928"), BEAK = paint("#ff7f2a"), INK = paint("#403448");
 
 function createDuck({ x, y = TOP, z, yaw, size, shades }) {
-  const body = mesh(new THREE.SphereGeometry(1, 32, 22), DUCK, 0, 0.066, 0);
+  const body = mesh(new THREE.SphereGeometry(1, 26, 18), DUCK, 0, 0.066, 0);
   body.scale.set(0.076, 0.064, 0.096);
   const chest = ball(0.05, DUCK, 0, 0.075, 0.042);
   const tail = mesh(new THREE.ConeGeometry(0.034, 0.075, 20), DUCK, 0, 0.108, -0.085);
   tail.rotation.x = -0.75;
   const head = group(ball(0.056, DUCK, 0, 0, 0)), wings = [];
-  const beak = mesh(new THREE.SphereGeometry(1, 20, 14), BEAK, 0, -0.01, 0.06);
+  const beak = mesh(new THREE.SphereGeometry(1, 10, 7), BEAK, 0, -0.01, 0.06);
   beak.scale.set(0.031, 0.0105, 0.03);
   head.add(beak);
   for (const s of [-1, 1]) {
-    const wing = mesh(new THREE.SphereGeometry(1, 20, 14), DUCK, s * 0.068, 0.066, -0.015);
+    const wing = mesh(new THREE.SphereGeometry(1, 18, 12), DUCK, s * 0.068, 0.066, -0.015);
     wing.scale.set(0.016, 0.027, 0.054);
     wing.rotation.x = 0.2;
     wings.push(wing);
@@ -320,8 +285,8 @@ function createDuck({ x, y = TOP, z, yaw, size, shades }) {
 
 function createGrass() {
   const rnd = random(9), blades = [];
-  for (let i = 0; i < 170; i++) {
-    const tall = 0.3 + rnd() * 0.3, g = new THREE.ConeGeometry(0.009 + rnd() * 0.004, tall, 5, 6);
+  for (let i = 0; i < 46; i++) {
+    const tall = 0.3 + rnd() * 0.3, g = new THREE.ConeGeometry(0.02 + rnd() * 0.01, tall, 5, 4);
     g.translate(0, tall / 2, 0);
     const p = g.attributes.position, lean = rnd() * 0.32 * (0.4 + rnd()), droop = rnd() * 0.55;
     for (let k = 0; k < p.count; k++) {
@@ -332,21 +297,20 @@ function createGrass() {
     g.rotateY(rnd() * 7);
     const a = rnd() * 7, r = Math.sqrt(rnd()) * 0.1;
     g.translate(Math.cos(a) * r, 0.27, Math.sin(a) * r);
-    const c = new THREE.Color().setHSL(0.27 + rnd() * 0.04, 0.45 + rnd() * 0.15, 0.24 + rnd() * 0.2);
+    const c = new THREE.Color().setHSL(0.27 + rnd() * 0.05, 0.42 + rnd() * 0.12, 0.4 + rnd() * 0.14);
     g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: p.count }, () => c.toArray()).flat(), 3));
     g.computeVertexNormals();
     blades.push(g);
   }
   const root = group(
     lathe([[0, 0], [0.105, 0], [0.112, 0.02], [0.145, 0.27], [0.152, 0.275], [0.152, 0.3], [0.138, 0.3], [0.132, 0.26], [0, 0.26]], BLACK),
-    mesh(mergeGeometries(blades), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
-  root.children[1].userData.noEdges = true; // outlines would swallow blades this thin
+    mesh(mergeGeometries(blades), matte({ vertexColors: true })));
   root.position.set(-1.82, TOP, -0.52);
   return root;
 }
 
 function createTower() {
-  const W = 0.92, H = 0.74, D = 0.44, dark = paint("#15151b", { roughness: 0.6 });
+  const W = 0.92, H = 0.74, D = 0.44, dark = paint("#41364a");
   const shell = group(
     box(W, 0.03, D, BLACK, 0, H, 0, 0.012), box(W, 0.03, D, BLACK, 0, 0.05, 0, 0.012),
     box(0.03, H - 0.02, D, BLACK, W / 2 - 0.015, H / 2 + 0.025, 0, 0.012), box(0.03, H - 0.02, D, BLACK, -W / 2 + 0.015, H / 2 + 0.025, 0, 0.012),
@@ -354,27 +318,27 @@ function createTower() {
   for (const x of [-0.38, 0.38]) for (const z of [-0.15, 0.15]) shell.add(box(0.09, 0.04, 0.06, BLACK, x, 0.02, z, 0.01));
   const glow = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
   // Motherboard, memory, graphics card, cooler, drive
-  shell.add(box(0.5, 0.52, 0.015, "#22222b", -0.14, 0.44, -D / 2 + 0.035, 0.004));
+  shell.add(box(0.5, 0.52, 0.015, "#4e4058", -0.14, 0.44, -D / 2 + 0.035, 0.004));
   for (let i = 0; i < 4; i++) {
-    shell.add(box(0.017, 0.22, 0.05, "#33333f", 0.02 + i * 0.03, 0.52, -0.15, 0.003));
+    shell.add(box(0.017, 0.22, 0.05, "#5e4d6a", 0.02 + i * 0.03, 0.52, -0.15, 0.003));
     const strip = new THREE.Mesh(new THREE.BoxGeometry(0.0125, 0.215, 0.014), glow(["#7f6bff", "#9d7bff", "#6f8bff", "#b58cff"][i]));
     strip.position.set(0.02 + i * 0.03, 0.52, -0.118);
     shell.add(strip);
   }
-  shell.add(box(0.56, 0.055, 0.2, "#30303b", -0.13, 0.27, -0.08, 0.01), box(0.5, 0.008, 0.012, glow("#8f7bff"), -0.13, 0.302, 0.02, 0.002));
+  shell.add(box(0.56, 0.055, 0.2, "#5b4b67", -0.13, 0.27, -0.08, 0.01), box(0.5, 0.008, 0.012, glow("#8f7bff"), -0.13, 0.302, 0.02, 0.002));
   const fans = [];
   const fan = (x, y, z, r, turn) => {
-    const ring = mesh(new THREE.TorusGeometry(r, 0.009, 10, 40), glow("#6e5cff", 0.9));
+    const ring = mesh(new THREE.TorusGeometry(r, 0.009, 6, 20), glow("#6e5cff", 0.9));
     ring.castShadow = false;
     const blades = new THREE.Group();
     for (let i = 0; i < 7; i++) {
-      const b = box(r * 0.8, r * 0.36, 0.006, "#3a3a4a", r * 0.48, 0, 0, 0.002);
+      const b = box(r * 0.8, r * 0.36, 0.006, "#655473", r * 0.48, 0, 0, 0.002);
       b.rotation.x = 0.5;
       const arm = group(b);
       arm.rotation.z = (i / 7) * Math.PI * 2;
       blades.add(arm);
     }
-    blades.add(cyl(r * 0.24, r * 0.24, 0.02, "#17171d", 0, 0, 0));
+    blades.add(cyl(r * 0.24, r * 0.24, 0.02, "#43374c", 0, 0, 0));
     blades.children.at(-1).rotation.x = Math.PI / 2;
     const g = group(ring, blades);
     g.position.set(x, y, z);
@@ -386,10 +350,10 @@ function createTower() {
   fan(0.4, 0.55, 0, 0.12, -Math.PI / 2);
   fan(0.4, 0.27, 0, 0.12, -Math.PI / 2);
   shell.add(box(0.2, 0.25, 0.05, "#a8a8b4", 0.24, 0.5, -0.13, 0.008), box(0.14, 0.13, 0.004, "#f2f2f5", 0.24, 0.52, -0.103, 0.001));
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.03, H - 0.05), new THREE.MeshStandardMaterial({ color: "#0d0d18", transparent: true, opacity: 0.3, roughness: 0.08, metalness: 0.2 }));
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.03, H - 0.05), matte({ color: "#3c3245", transparent: true, opacity: 0.3 }));
   glass.position.set(0, H / 2 + 0.025, D / 2 - 0.006);
   shell.add(glass);
-  const light = new THREE.PointLight("#7d6bff", 3, 1.5, 1.6);
+  const light = new THREE.PointLight("#9d8bff", 1.6, 1.2, 1.6);
   light.position.set(0.02, 0.45, 0.06);
   shell.add(light);
   shell.position.set(1.72, TOP, -0.55);
@@ -409,28 +373,28 @@ function createMic() {
   root.add(ball(0.034, BLACK, ...elbow), ball(0.028, BLACK, ...tip));
   // Microphone in its shock mount, pop filter towards Josh
   const mic = group(
-    mesh(new THREE.CapsuleGeometry(0.07, 0.11, 10, 28), paint("#26262e", { roughness: 0.95 }), 0, 0.06, 0),
-    cyl(0.05, 0.046, 0.17, paint("#6d6d78", { roughness: 0.3, metalness: 0.5 }), 0, -0.12, 0));
+    mesh(new THREE.CapsuleGeometry(0.07, 0.11, 4, 12), paint("#51425c"), 0, 0.06, 0),
+    cyl(0.05, 0.046, 0.17, paint("#6d6d78"), 0, -0.12, 0));
   for (const y of [-0.05, -0.17]) {
-    const ring = mesh(new THREE.TorusGeometry(0.092, 0.009, 10, 36), BLACK, 0, y, 0);
+    const ring = mesh(new THREE.TorusGeometry(0.092, 0.009, 6, 18), BLACK, 0, y, 0);
     ring.rotation.x = Math.PI / 2;
     mic.add(ring);
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2, b = a + 0.5;
-    mic.add(tube([[Math.cos(a) * 0.09, -0.05, Math.sin(a) * 0.09], [Math.cos(b) * 0.05, -0.11, Math.sin(b) * 0.05], [Math.cos(a) * 0.09, -0.17, Math.sin(a) * 0.09]], 0.0035, "#0f0f13"));
+    mic.add(tube([[Math.cos(a) * 0.09, -0.05, Math.sin(a) * 0.09], [Math.cos(b) * 0.05, -0.11, Math.sin(b) * 0.05], [Math.cos(a) * 0.09, -0.17, Math.sin(a) * 0.09]], 0.0035, "#3b3143"));
   }
-  const filter = group(mesh(new THREE.TorusGeometry(0.125, 0.01, 12, 48), BLACK), mesh(new THREE.CircleGeometry(0.122, 48), new THREE.MeshStandardMaterial({ color: "#2b2b34", transparent: true, opacity: 0.82, side: THREE.DoubleSide, roughness: 1 })));
+  const filter = group(mesh(new THREE.TorusGeometry(0.125, 0.01, 6, 24), BLACK), mesh(new THREE.CircleGeometry(0.122, 48), matte({ color: "#554661", transparent: true, opacity: 0.82, side: THREE.DoubleSide })));
   filter.position.set(0, 0.06, 0.17);
   mic.add(filter, tube([[0, -0.07, 0.09], [0, -0.1, 0.17], [0, -0.065, 0.17]], 0.007, BLACK), tube([[0, 0.02, -0.09], [0.0, 0.14, -0.13], [0, 0.2, -0.05]], 0.009, METAL));
   mic.position.set(tip[0], tip[1] - 0.23, tip[2] + 0.02);
   mic.rotation.y = -1.0;
-  root.add(mic, tube([[1.86, 1.47, 0.14], [1.9, 1.2, 0.16], [2.0, 1.03, 0.1], [2.14, 1.04, -0.05], [2.2, 1.02, -0.2]], 0.009, "#121216"));
+  root.add(mic, tube([[1.86, 1.47, 0.14], [1.9, 1.2, 0.16], [2.0, 1.03, 0.1], [2.14, 1.04, -0.05], [2.2, 1.02, -0.2]], 0.009, "#3e3346"));
   return root;
 }
 
 function createCharger() {
-  const phone = group(box(0.15, 0.3, 0.018, "#3a3a44", 0, 0.16, 0, 0.008), box(0.136, 0.284, 0.002, paint("#4b4b57", { roughness: 0.25 }), 0, 0.16, 0.0096, 0.0008));
+  const phone = group(box(0.15, 0.3, 0.018, "#635170", 0, 0.16, 0, 0.008), box(0.136, 0.284, 0.002, paint("#725e82"), 0, 0.16, 0.0096, 0.0008));
   phone.rotation.x = -0.3;
   phone.position.set(0, 0.025, 0.04);
   const root = group(box(0.17, 0.022, 0.18, BLACK, 0, 0.011, 0, 0.009), box(0.17, 0.02, 0.03, BLACK, 0, 0.03, 0.055, 0.008), phone);
@@ -447,7 +411,7 @@ function createHeadphones() {
   });
   const root = group(tube(arc, 0.022, BLACK), box(0.14, 0.02, 0.05, METAL, 0.05, 0.19, 0, 0.006));
   for (const s of [-1, 1]) {
-    const cup = cyl(0.09, 0.09, 0.05, BLACK, 0, -0.04, s * 0.19), pad = mesh(new THREE.TorusGeometry(0.062, 0.028, 12, 30), SOFT, 0, -0.04, s * 0.155);
+    const cup = cyl(0.09, 0.09, 0.05, BLACK, 0, -0.04, s * 0.19), pad = mesh(new THREE.TorusGeometry(0.062, 0.028, 6, 15), SOFT, 0, -0.04, s * 0.155);
     cup.rotation.x = Math.PI / 2;
     root.add(cup, pad);
   }

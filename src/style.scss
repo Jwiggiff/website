@@ -1,9 +1,9 @@
 :root {
-  color-scheme: dark;
-  background: #08080e;
+  color-scheme: light;
+  background: #f2a57f;
 }
 * { box-sizing: border-box; margin: 0; }
-body { font-family: "Onest Variable", system-ui, sans-serif; color: #fff; }
+body { font-family: "Onest Variable", system-ui, sans-serif; color: #4a2436; }
 
 // The page is only a scroll track; everything visible is drawn on the canvas.
 main { height: 400lvh; }
@@ -27,38 +27,6 @@ h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: i
   place-items: center;
   canvas { display: none; }
   h1 { position: static; width: auto; height: auto; clip-path: none; font-size: clamp(2.5rem, 9vw, 6rem); }
-}
-
-main { transition: background 0.4s; }
-.ink { background: #2f2a78; }
-.pixel { background: #0e0d22; }
-.poly { background: #101127; }
-.clay { background: #e8dfea; }
-
-// Temporary, while choosing a style
-.picker {
-  position: fixed;
-  left: 50%;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  translate: -50% 0;
-  display: flex;
-  padding: 4px;
-  border-radius: 26px;
-  background: #14132b;
-
-  button {
-    min-height: 44px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 22px;
-    background: none;
-    color: #fff;
-    font: 550 0.95rem "Onest Variable", system-ui, sans-serif;
-    white-space: nowrap;
-    cursor: pointer;
-    &[aria-pressed="true"] { background: #fff; color: #14132b; }
-    &:focus-visible { outline: 3px solid #ffc928; outline-offset: 2px; }
-  }
 }
 
 @media (prefers-reduced-motion: reduce) { canvas { transition: none; } }

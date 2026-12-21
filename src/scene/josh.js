@@ -2,11 +2,11 @@
 // swivel chair whose post is at the local origin.
 import * as THREE from "three";
 import { sculpt, sphere, ellipsoid, capsule, torus, smin, smax, touch } from "./sdf.js";
-import { ball, box, clamp, cyl, damp, group, mesh, paint, random, tube } from "./kit.js";
+import { ball, box, clamp, cyl, damp, group, matte, mesh, paint, random, tube } from "./kit.js";
 
 const LOOK = {
-  skin: "#efbd9b", blush: "#e58d76", hair: "#17100e", hairLight: "#35241e", iris: "#6f8ea3",
-  tee: "#7d9dbb", jeans: "#39435f", shoes: "#f3f3f5",
+  skin: "#efbd9b", blush: "#e58d76", hair: "#3d241b", hairLight: "#6a4330", iris: "#6f8ea3",
+  tee: "#7fa9d1", jeans: "#4a5788", shoes: "#f3f3f5",
 };
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -34,11 +34,11 @@ const scalpSdf = (x, y, z) => {
   return smax(d, -0.27 - y - z * 0.1, 0.04); // nape
 };
 
-// One lock of hair: a flat, tapered ribbon with a lazy S-bend, grooved so it
-// reads as a bundle of strands. Runs along +x, about one unit long, and curves
+// One lock of hair: a flat, tapered ribbon with a lazy S-bend, kept
+// chunky so the hair reads as a few big shapes. Runs along +x, about one unit long, and curves
 // down with the head; +y points away from the scalp.
 function lockGeometry(rnd) {
-  const chunky = sculpt.coarseness > 1, SEG = chunky ? 4 : 20, RAD = chunky ? 4 : 15, phase = rnd() * 6, sway = 0.1 + rnd() * 0.1;
+  const SEG = 7, RAD = 6, phase = rnd() * 6, sway = 0.1 + rnd() * 0.1;
   const pts = Array.from({ length: 9 }, (_, i) => {
     const t = i / 8;
     return V(t, Math.sin(t * Math.PI) * 0.13 - 0.42 * t * t - 0.03, Math.sin(phase + t * 6.6) * sway * (0.3 + t));
@@ -50,7 +50,7 @@ function lockGeometry(rnd) {
     curve.getPointAt(t, c);
     const thick = Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.75 + 0.01;
     for (let k = 0; k <= RAD; k++) {
-      const n = i * (RAD + 1) + k, groove = thick * (chunky ? 1.15 : k % 3 === 0 ? 0.86 : 1.03);
+      const n = i * (RAD + 1) + k, groove = thick * 1.25;
       v.fromBufferAttribute(p, n).sub(c);
       p.setXYZ(n, c.x + v.x * groove * 0.1, c.y + v.y * groove * 0.105, c.z + v.z * groove * 0.215);
     }
@@ -60,7 +60,7 @@ function lockGeometry(rnd) {
 }
 
 function buildHair() {
-  const rnd = random(31), N = sculpt.coarseness > 1 ? 170 : 340, KINDS = 6;
+  const rnd = random(31), N = 150, KINDS = 6;
   const kinds = Array.from({ length: KINDS }, () => []);
   const m = new THREE.Matrix4(), X = V(), Y = V(), Zz = V(), scale = V();
   for (let i = 0; i < N; i++) {
@@ -72,14 +72,14 @@ function buildHair() {
     if (ax > 0.2 && p.z > -0.14 && p.y < 0.13) continue;
     if (p.y < (p.z < -0.1 ? -0.21 : -0.12)) continue;
     const top = clamp((p.y - 0.06) / 0.24); // 0 = short sides, 1 = full length
-    const long = 0.13 + top * 0.13 + rnd() * 0.04;
+    const long = 0.17 + top * 0.13 + rnd() * 0.05;
     p.addScaledVector(Y, -0.004 + top * (0.03 + rnd() * 0.035));
     // Everything falls away from the crown, pushed over to one side on top.
-    X.set(p.x + top * 0.12, -0.25 - (1 - top) * 0.6, (p.z + 0.13) * (0.4 + top)).applyAxisAngle(Y, (rnd() - 0.5) * (0.5 + top * 1.1));
+    X.set(p.x + top * 0.12, -0.25 - (1 - top) * 0.6, (p.z + 0.13) * (0.4 + top)).applyAxisAngle(Y, (rnd() - 0.5) * (0.4 + top * 0.8));
     // At the forehead it lifts up and off to the side instead of hanging down.
     const fringe = clamp((p.z - 0.1) / 0.1) * clamp((0.47 - p.y) / 0.08);
     if (fringe) {
-      X.lerp(pole.set(p.x > -0.08 ? 0.9 : -0.9, 0.75, -0.35).applyAxisAngle(Y, (rnd() - 0.5) * 1.1), fringe);
+      X.lerp(pole.set(p.x > -0.08 ? 0.9 : -0.9, 1.05, -0.3).applyAxisAngle(Y, (rnd() - 0.5) * 0.5), fringe);
       p.addScaledVector(Y, fringe * 0.022);
     }
     X.addScaledVector(Y, -X.dot(Y)).normalize();
@@ -97,7 +97,7 @@ function buildHair() {
     m.makeBasis(X, Y, Zz).scale(scale.set(long, long, long * 1.2)).setPosition(p);
     kinds[i % KINDS].push([m.clone(), rnd()]);
   }
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.5 });
+  const material = matte({});
   const dark = new THREE.Color(LOOK.hair), lightest = new THREE.Color(LOOK.hairLight), c = new THREE.Color();
   return group(...kinds.map((list) => {
     const locks = new THREE.InstancedMesh(lockGeometry(rnd), material, list.length);
@@ -117,10 +117,11 @@ const teeSdf = (x, y, z) => {
   d = smin(d, capsule(x, y, z * 1.1, -0.225, 1.21, -0.01, 0.225, 1.21, -0.01, 0.11), 0.13);
   // Slack fabric gathering above the waist
   const low = clamp((0.98 - y) / 0.25);
-  d += Math.sin(y * 46 + Math.sin(x * 9) * 1.6 + z * 7) * 0.0065 * low;
+  d += Math.sin(y * 46 + Math.sin(x * 9) * 1.6 + z * 7) * 0.004 * low;
   d = smin(d, torus(x, y, z * 1.1, 0, 0.66, 0.01, 0.235, 0.04), 0.03);
+  d = smin(d, capsule(x, y, z, -0.13, 0.75, 0.0, 0.13, 0.75, 0.0, 0.165), 0.05); // over the hips
   const neck = y + z * 0.22;
-  return smin(d, torus(x, neck, z, 0, 1.308, 0.0, 0.122, 0.022), 0.012);
+  return smin(d, torus(x, neck, z, 0, 1.325, 0.0, 0.122, 0.027), 0.035);
 };
 
 const handSdf = (side) => (x, y, z) => {
@@ -141,7 +142,7 @@ const shoeSdf = (x, y, z) => {
 };
 
 const clay = (color, extra) => paint(color, { vertexColors: true, ...extra });
-const SKIN = clay(LOOK.skin, { roughness: 0.58 });
+const SKIN = clay(LOOK.skin);
 
 /* ---------- Head ---------- */
 
@@ -155,7 +156,7 @@ function buildHead() {
       const ear = clamp((Math.abs(x) - 0.32) / 0.03);
       c.lerp(ratio, clamp(z > 0 ? 0.55 * clamp(1.2 - Math.min(cheek, nose)) : 0) + ear * 0.45);
     }), SKIN),
-    mesh(sculpt(scalpSdf, [-0.42, -0.34, -0.44], [0.42, 0.5, 0.4], 0.017), clay(LOOK.hair, { roughness: 0.8 })),
+    mesh(sculpt(scalpSdf, [-0.42, -0.34, -0.44], [0.42, 0.5, 0.4], 0.017), clay(LOOK.hair)),
     buildHair());
 
   const onFace = (x, y, lift = 0) => {
@@ -165,11 +166,11 @@ function buildHead() {
   };
   const eyes = [-1, 1].map((s) => {
     const eye = group(
-      ball(1, paint("#ffffff", { roughness: 0.25 })),
-      ball(0.62, paint(LOOK.iris, { roughness: 0.2 }), 0, 0, 0.5),
-      ball(0.36, paint("#14121a", { roughness: 0.15 }), 0, 0, 0.82),
+      ball(1, paint("#ffffff")),
+      ball(0.62, paint(LOOK.iris), 0, 0, 0.5),
+      ball(0.36, paint("#3f3448"), 0, 0, 0.82),
       ball(0.12, paint("#ffffff", { emissive: "#ffffff" }), 0.2, 0.25, 1.12),
-      mesh(new THREE.SphereGeometry(1.2, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), paint(LOOK.skin, { roughness: 0.58 })));
+      mesh(new THREE.SphereGeometry(1.2, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), paint(LOOK.skin)));
     eye.children.at(-1).rotation.x = 0.2;
     eye.children.forEach((m) => (m.castShadow = false));
     eye.position.copy(onFace(s * 0.125, 0.045, -0.018));
@@ -193,7 +194,7 @@ function buildHead() {
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const m = mesh(g, paint(color, { roughness: 0.4, side: THREE.DoubleSide }));
+    const m = mesh(g, paint(color, { side: THREE.DoubleSide }));
     m.castShadow = false;
     return m;
   };
@@ -212,19 +213,19 @@ function buildArm(side) {
   const upper = group(
     mesh(limb(UPPER, 0.078, 0.07), SKIN),
     mesh(sculpt((x, y, z) => {
-      let d = capsule(x, y, z, 0, 0, -0.01, 0, 0, 0.3, 0.108, 0.114) + Math.sin(z * 60 + x * 14) * 0.0025;
+      let d = capsule(x, y, z, 0, 0, -0.01, 0, 0, 0.3, 0.108, 0.114);
       d = smax(d, z - 0.225, 0.02);
-      return smax(d, -capsule(x, y, z, 0, 0, 0.17, 0, 0, 0.4, 0.09), 0.012);
-    }, [-0.16, -0.16, -0.16], [0.16, 0.16, 0.27], 0.014), clay(LOOK.tee)));
+      return smin(d, torus(x, z, y, 0, 0.212, 0, 0.104, 0.013), 0.008); // hem
+    }, [-0.16, -0.16, -0.16], [0.16, 0.16, 0.27], 0.0095), clay(LOOK.tee)));
   const fore = group(mesh(limb(FORE - 0.02, 0.071, 0.046), SKIN));
   if (side > 0) {
     // Gold watch, black strap, left wrist
-    const strap = mesh(new THREE.CylinderGeometry(0.056, 0.0575, 0.042, 32), paint("#17161a", { roughness: 0.5 }), 0, 0, FORE - 0.075);
+    const strap = mesh(new THREE.CylinderGeometry(0.056, 0.0575, 0.042, 32), paint("#41364a"), 0, 0, FORE - 0.075);
     strap.rotation.x = Math.PI / 2;
-    const gold = paint("#d9a441", { roughness: 0.25, metalness: 0.7 });
-    fore.add(strap, cyl(0.04, 0.042, 0.018, gold, 0, 0.058, FORE - 0.075), cyl(0.033, 0.033, 0.003, paint("#b98b45", { roughness: 0.3 }), 0, 0.0685, FORE - 0.075));
+    const gold = paint("#d9a441");
+    fore.add(strap, cyl(0.04, 0.042, 0.018, gold, 0, 0.058, FORE - 0.075), cyl(0.033, 0.033, 0.003, paint("#b98b45"), 0, 0.0685, FORE - 0.075));
   }
-  const hand = mesh(sculpt(handSdf(side), [-0.13, -0.08, -0.05], [0.13, 0.08, 0.21], 0.0075), SKIN);
+  const hand = mesh(sculpt(handSdf(side), [-0.13, -0.08, -0.05], [0.13, 0.08, 0.21], 0.0046), SKIN);
   return { side, upper, fore, hand, shoulder: V(side * 0.285, 1.205, 0), target: V(0, 0, 0) };
 }
 
@@ -248,17 +249,17 @@ function solveArm({ side, shoulder, target, upper, fore, hand }) {
 /* ---------- Chair ---------- */
 
 function buildChair() {
-  const fabric = paint("#2a2a33", { roughness: 0.85 }), metal = paint("#50505c", { roughness: 0.35, metalness: 0.5 });
+  const fabric = paint("#544660"), metal = paint("#776287");
   const back = mesh(sculpt((x, y, z) => {
     // A curved, softly padded shell
     const bend = z + 0.36 - x * x * 0.55 + (y - 0.95) * 0.12;
     const px = Math.max(0, Math.abs(x) - 0.2), py = Math.max(0, Math.abs(y - 0.95) - 0.14);
     return smax(Math.hypot(px, py) - 0.09, Math.abs(bend) - 0.032, 0.045);
-  }, [-0.36, 0.66, -0.48], [0.36, 1.25, -0.18], 0.017), clay("#2a2a33", { roughness: 0.85 }));
+  }, [-0.36, 0.66, -0.48], [0.36, 1.25, -0.18], 0.017), clay("#544660"));
   const chair = group(back, box(0.64, 0.12, 0.6, fabric, 0, 0.555, 0.03, 0.055), tube([[0, 0.5, -0.15], [0, 0.52, -0.38], [0, 0.85, -0.41]], 0.028, metal), cyl(0.035, 0.035, 0.38, metal, 0, 0.32, 0));
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3, x = Math.cos(a), z = Math.sin(a);
-    chair.add(tube([[0, 0.17, 0], [x * 0.18, 0.15, z * 0.18], [x * 0.36, 0.1, z * 0.36]], 0.026, metal), ball(0.048, "#1a1a20", x * 0.36, 0.048, z * 0.36));
+    chair.add(tube([[0, 0.17, 0], [x * 0.18, 0.15, z * 0.18], [x * 0.36, 0.1, z * 0.36]], 0.026, metal), ball(0.048, "#45394f", x * 0.36, 0.048, z * 0.36));
   }
   return chair;
 }
@@ -270,14 +271,14 @@ export function createJosh() {
   head.position.copy(HEAD);
   head.scale.setScalar(HEAD_SCALE);
   const body = group(
-    mesh(sculpt(teeSdf, [-0.4, 0.58, -0.36], [0.4, 1.42, 0.36], 0.0155), clay(LOOK.tee, { roughness: 0.85 })),
+    mesh(sculpt(teeSdf, [-0.4, 0.58, -0.36], [0.4, 1.42, 0.36], 0.0095), clay(LOOK.tee)),
     mesh(sculpt(neckSdf, [-0.15, 1.12, -0.16], [0.15, 1.7, 0.16], 0.02), SKIN),
     head);
   const arms = [buildArm(-1), buildArm(1)];
   for (const a of arms) body.add(a.upper, a.fore, a.hand);
 
   const root = group(buildChair(), body);
-  const denim = clay(LOOK.jeans, { roughness: 0.9 });
+  const denim = clay(LOOK.jeans);
   for (const s of [-1, 1]) {
     const leg = (x, y, z) => smin(
       capsule(x, y, z, 0.12, 0.72, 0.0, 0.15, 0.71, 0.4, 0.13, 0.108),

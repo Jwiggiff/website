@@ -1,10 +1,8 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createDesk } from "./desk.js";
 import { createJosh } from "./josh.js";
-import { clamp, damp, freshPaint, lerp } from "./kit.js";
-import { dress, looks } from "./looks.js";
-import { sculpt } from "./sdf.js";
+import { clamp, damp, lerp } from "./kit.js";
+import { dress } from "./render.js";
 import { createDesktop } from "./wallpaper.js";
 
 const FOV = 30;
@@ -16,24 +14,17 @@ const FOV = 30;
 const START = { target: [0, 1.16, 0.08], az: 0.72, el: 0.56, size: [6.9, 5.2], narrow: 5.5 };
 const END = { target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15 };
 
-export async function createScene(canvas, lookName) {
-  const look = looks[lookName];
-  freshPaint();
-  sculpt.coarseness = look.coarseness ?? 1;
+export async function createScene(canvas) {
   // Canvas textures need the font before they're painted.
   await Promise.all(["300", "600", "italic 800"].map((w) => document.fonts.load(`${w} 20px "Onest Variable"`))).catch(() => {});
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !look.pixel, powerPreference: "high-performance" });
-  renderer.toneMapping = look.ink || look.pixel ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+  const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   let ratio = Math.min(devicePixelRatio, 2);
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
 
   const desktop = createDesktop();
   const desk = createDesk(desktop.texture);
@@ -41,7 +32,7 @@ export async function createScene(canvas, lookName) {
   josh.root.position.z = 1.03;
   josh.root.rotation.y = Math.PI;
   scene.add(desk.root, josh.root);
-  const paintFrame = dress(renderer, scene, look);
+  const paintFrame = dress(renderer, scene);
 
   /* ---------- Camera ---------- */
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
@@ -140,6 +131,5 @@ export async function createScene(canvas, lookName) {
     removeEventListener("click", onClick);
     removeEventListener("pointermove", onMove);
     renderer.dispose();
-    renderer.forceContextLoss();
   };
 }

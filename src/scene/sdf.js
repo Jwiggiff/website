@@ -30,6 +30,9 @@ export const smin = (a, b, k) => {
 };
 export const smax = (a, b, k) => -smin(-a, -b, k);
 
+// Everything is meshed coarser than it needs to be; that's the style.
+const CHUNK = 1.75;
+
 /**
  * @param sdf    (x, y, z) => distance
  * @param min    [x, y, z] lower corner of the volume
@@ -38,7 +41,7 @@ export const smax = (a, b, k) => -smin(-a, -b, k);
  * @param tint   optional (x, y, z, color) => void, per-vertex colour
  */
 export function sculpt(sdf, min, max, step, tint) {
-  step *= sculpt.coarseness;
+  step *= CHUNK;
   const n = [0, 1, 2].map((i) => Math.ceil((max[i] - min[i]) / step) + 1);
   const [nx, ny, nz] = n;
   const field = new Float32Array(nx * ny * nz);
@@ -124,9 +127,6 @@ export function sculpt(sdf, min, max, step, tint) {
   geo.setIndex(idx);
   return geo;
 }
-
-// Above 1, everything comes out chunkier. Set before building.
-sculpt.coarseness = 1;
 
 // Walk along a ray until it touches the shape; used to stick features on a face.
 export function touch(sdf, origin, dir) {
