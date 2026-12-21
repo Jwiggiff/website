@@ -313,7 +313,7 @@ function createTower() {
   const W = 0.92, H = 0.74, D = 0.44, dark = paint("#3a435f");
   const shell = group(
     box(W, 0.03, D, BLACK, 0, H, 0, 0.012), box(W, 0.03, D, BLACK, 0, 0.05, 0, 0.012),
-    box(0.03, H - 0.02, D, BLACK, W / 2 - 0.015, H / 2 + 0.025, 0, 0.012), box(0.03, H - 0.02, D, BLACK, -W / 2 + 0.015, H / 2 + 0.025, 0, 0.012),
+    ...[-1, 1].map((s) => box(0.03, H - 0.02, 0.05, BLACK, W / 2 - 0.015, H / 2 + 0.025, s * (D / 2 - 0.025), 0.012)), box(0.03, H - 0.02, D, BLACK, -W / 2 + 0.015, H / 2 + 0.025, 0, 0.012),
     box(W - 0.02, H - 0.03, 0.02, dark, 0, H / 2 + 0.025, -D / 2 + 0.015, 0.005));
   for (const x of [-0.38, 0.38]) for (const z of [-0.15, 0.15]) shell.add(box(0.09, 0.04, 0.06, BLACK, x, 0.02, z, 0.01));
   const glow = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
@@ -352,45 +352,17 @@ function createTower() {
   shell.add(box(0.2, 0.25, 0.05, "#a8a8b4", 0.24, 0.5, -0.13, 0.008), box(0.14, 0.13, 0.004, "#f2f2f5", 0.24, 0.52, -0.103, 0.001));
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.03, H - 0.05), matte({ color: "#373f5a", transparent: true, opacity: 0.3 }));
   glass.position.set(0, H / 2 + 0.025, D / 2 - 0.006);
-  shell.add(glass);
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(D - 0.08, H - 0.05), glass.material);
+  front.position.set(W / 2 - 0.008, H / 2 + 0.025, 0);
+  front.rotation.y = Math.PI / 2;
+  shell.add(glass, front);
   const light = new THREE.PointLight("#9d8bff", 1.6, 1.2, 1.6);
   light.position.set(0.02, 0.45, 0.06);
   shell.add(light);
-  shell.position.set(1.72, TOP, -0.55);
-  shell.rotation.y = 0.06;
+  // Side on, so the window faces the monitor and the fans face Josh
+  shell.position.set(1.8, TOP, -0.46);
+  shell.rotation.y = -Math.PI / 2;
   return { root: shell, update: (dt) => fans.forEach((f) => (f.rotation.z -= dt * 7)) };
-}
-
-function createMic() {
-  const root = new THREE.Group();
-  const base = [2.2, TOP, 0.12];
-  root.add(box(0.1, 0.13, 0.12, BLACK, base[0], TOP - 0.01, base[2], 0.012), cyl(0.022, 0.022, 0.2, BLACK, base[0], TOP + 0.12, base[2]));
-  const elbow = [2.42, 1.82, -0.12], tip = [1.86, 1.9, 0.12];
-  for (const o of [-0.018, 0.018]) {
-    root.add(tube([[base[0], TOP + 0.2, base[2] + o], [elbow[0], elbow[1], elbow[2] + o]], 0.0105, METAL));
-    root.add(tube([[elbow[0], elbow[1], elbow[2] + o], [tip[0], tip[1], tip[2] + o]], 0.0105, METAL));
-  }
-  root.add(ball(0.034, BLACK, ...elbow), ball(0.028, BLACK, ...tip));
-  // Microphone in its shock mount, pop filter towards Josh
-  const mic = group(
-    mesh(new THREE.CapsuleGeometry(0.07, 0.11, 4, 12), paint("#465072"), 0, 0.06, 0),
-    cyl(0.05, 0.046, 0.17, paint("#6d6d78"), 0, -0.12, 0));
-  for (const y of [-0.05, -0.17]) {
-    const ring = mesh(new THREE.TorusGeometry(0.092, 0.009, 6, 18), BLACK, 0, y, 0);
-    ring.rotation.x = Math.PI / 2;
-    mic.add(ring);
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2, b = a + 0.5;
-    mic.add(tube([[Math.cos(a) * 0.09, -0.05, Math.sin(a) * 0.09], [Math.cos(b) * 0.05, -0.11, Math.sin(b) * 0.05], [Math.cos(a) * 0.09, -0.17, Math.sin(a) * 0.09]], 0.0035, "#363e58"));
-  }
-  const filter = group(mesh(new THREE.TorusGeometry(0.125, 0.01, 6, 24), BLACK), mesh(new THREE.CircleGeometry(0.122, 48), matte({ color: "#495477", transparent: true, opacity: 0.82, side: THREE.DoubleSide })));
-  filter.position.set(0, 0.06, 0.17);
-  mic.add(filter, tube([[0, -0.07, 0.09], [0, -0.1, 0.17], [0, -0.065, 0.17]], 0.007, BLACK), tube([[0, 0.02, -0.09], [0.0, 0.14, -0.13], [0, 0.2, -0.05]], 0.009, METAL));
-  mic.position.set(tip[0], tip[1] - 0.23, tip[2] + 0.02);
-  mic.rotation.y = -1.0;
-  root.add(mic, tube([[1.86, 1.47, 0.14], [1.9, 1.2, 0.16], [2.0, 1.03, 0.1], [2.14, 1.04, -0.05], [2.2, 1.02, -0.2]], 0.009, "#38405b"));
-  return root;
 }
 
 function createCharger() {
@@ -404,7 +376,7 @@ function createCharger() {
 }
 
 function createHeadphones() {
-  // Hanging from a hook on the left edge of the desk
+  // Hanging from a hook on the right edge of the desk
   const arc = Array.from({ length: 13 }, (_, i) => {
     const a = (i / 12) * Math.PI;
     return [0, Math.sin(a) * 0.23, Math.cos(a) * 0.19];
@@ -415,7 +387,8 @@ function createHeadphones() {
     cup.rotation.x = Math.PI / 2;
     root.add(cup, pad);
   }
-  root.position.set(-2.37, TOP - 0.22, 0.05);
+  root.position.set(2.37, TOP - 0.22, 0.12);
+  root.rotation.y = Math.PI;
   return root;
 }
 
@@ -427,12 +400,12 @@ export function createDesk(screenTexture) {
     { x: -1.15, z: -0.42, yaw: 0.5, size: 1.35 },
     { x: 1.14, z: 0.02, yaw: 0.25, size: 0.8 },
     { x: 0.03, z: -0.42, yaw: 0.3, size: 1, shades: true },
-    { x: 1.6, y: TOP + 0.755, z: -0.5, yaw: 0.3, size: 1.1 },
+    { x: 1.8, y: TOP + 0.755, z: -0.3, yaw: 0.3, size: 1.1 },
   ].map(createDuck);
   const root = group(
     createTable(), createMonitor(screenTexture), keyboard.root, createMouse(),
     createSpeaker(-0.7, -0.45, 0.3), createSpeaker(0.72, -0.45, -0.3),
-    createRubiks(), createPrint(), createGrass(), tower.root, createMic(), createCharger(), createHeadphones(),
+    createRubiks(), createPrint(), createGrass(), tower.root, createCharger(), createHeadphones(),
     box(0.5, 0.09, 0.09, BLACK, -0.12, TOP + 0.045, -0.66, 0.012),
     ...ducks.map((d) => d.root));
   return {
