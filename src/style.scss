@@ -6,7 +6,8 @@
 body { font-family: "Onest Variable", system-ui, sans-serif; color: #e6ebff; }
 
 // The page is only a scroll track; everything visible is drawn on the canvas.
-main { height: 400lvh; }
+// The scene sets its real height once it knows how long the page on the monitor is.
+main { position: relative; height: 460lvh; }
 
 canvas {
   position: fixed;
@@ -18,15 +19,52 @@ canvas {
 }
 .ready canvas { opacity: 1; }
 
-// The name isn't part of the picture yet, but search engines, screen readers
-// and browsers without WebGL still get it.
-h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+// The monitor shows these words, so the text itself stays out of sight...
+article {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+// ...except for a link reached with the keyboard.
+article:has(a:focus-visible) { width: auto; height: auto; overflow: visible; clip-path: none; position: fixed; visibility: hidden; }
+article a:focus-visible {
+  visibility: visible;
+  position: fixed;
+  left: 50%;
+  bottom: 2rem;
+  translate: -50%;
+  padding: 0.7rem 1.2rem;
+  border-radius: 0.6rem;
+  background: #e6ebff;
+  color: #091028;
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .flat {
-  height: 100svh;
-  display: grid;
-  place-items: center;
+  height: auto;
   canvas { display: none; }
-  h1 { position: static; width: auto; height: auto; clip-path: none; font-size: clamp(2.5rem, 9vw, 6rem); }
+  article {
+    position: static;
+    width: auto;
+    max-width: 42rem;
+    height: auto;
+    margin: auto;
+    padding: 12vh 1.5rem;
+    overflow: visible;
+    clip-path: none;
+    visibility: visible;
+    line-height: 1.6;
+  }
+  article a:focus-visible { position: static; translate: none; padding: 0; }
+  a { color: #7fd6ff; }
+  h1 { font-size: clamp(2.5rem, 9vw, 4.5rem); line-height: 1.1; }
+  h2 { margin: 3rem 0 1rem; }
+  h3 { margin-top: 1.5rem; }
+  ul { padding-left: 1.2rem; }
 }
 
 @media (prefers-reduced-motion: reduce) { canvas { transition: none; } }

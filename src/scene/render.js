@@ -140,14 +140,15 @@ export function dress(renderer, scene) {
 
     renderer.setRenderTarget(frame);
     renderer.render(scene, camera);
-    skip.forEach((o) => (o.visible = false));
+    const away = skip.filter((o) => o.visible);
+    away.forEach((o) => (o.visible = false));
     scene.overrideMaterial = normals;
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(shape);
     renderer.render(scene, camera);
     renderer.shadowMap.autoUpdate = true;
     scene.overrideMaterial = null;
-    skip.forEach((o) => (o.visible = true));
+    away.forEach((o) => (o.visible = true));
     renderer.setRenderTarget(occlusion);
     renderer.render(gathering, still);
     renderer.setRenderTarget(null);

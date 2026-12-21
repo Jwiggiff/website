@@ -1,6 +1,7 @@
 // Josh, sculpted from signed distance fields. Modelled facing +z, sitting on a
 // swivel chair whose post is at the local origin.
 import * as THREE from "three";
+import { CUBE } from "./cube.js";
 import { sculpt, sphere, ellipsoid, capsule, torus, smin, smax, touch } from "./sdf.js";
 import { ball, box, clamp, cyl, damp, group, matte, mesh, paint, random, tube } from "./kit.js";
 
@@ -289,29 +290,59 @@ export function createJosh() {
   }
 
   let blinkAt = 2, turn = 0, nod = 0;
+  // Leaning pivots at the hips. `upright` is his normal posture; anything that
+  // should stay put while he leans goes through `steady` first.
+  const HIP = 0.7, SLOUCH = 0.045, REACH = 0.52;
+  const upright = new THREE.Matrix4().makeRotationX(SLOUCH), steady = new THREE.Matrix4(), level = new THREE.Quaternion();
+  const grip = V(), turned = new THREE.Quaternion(), tilt = new THREE.Euler();
   return {
-    root,
-    /** @returns how hard each hand is pressing, for the keyboard */
-    update(t, dt) {
+    root, head,
+    /** Where a point fixed to his head goes as he leans (world space). */
+    ride(point) {
+      return root.localToWorld(root.worldToLocal(point).applyMatrix4(upright.clone().invert()).applyMatrix4(body.matrix));
+    },
+    /**
+     * `act` is what the cube wants from him: see cube.js.
+     * @returns how hard each hand is pressing, for the keyboard
+     */
+    update(t, dt, act) {
+      const lean = act.lean * REACH;
+      body.rotation.x = SLOUCH + lean;
+      const from = V(0, HIP, 0).applyMatrix4(upright), to = V(0, HIP, 0).applyAxisAngle(V(1, 0, 0), SLOUCH + lean);
+      body.position.copy(from).sub(to);
+      body.position.y += Math.sin(t * 1.6) * 0.004;
+      body.updateMatrix();
+      body.updateWorldMatrix(true, false);
+      steady.copy(body.matrix).invert().multiply(upright);
+      level.setFromAxisAngle(V(1, 0, 0), -lean);
+
       const press = arms.map((a) => {
         // Hands hop between keys in small, uneven bursts, with pauses to think.
-        const s = a.side, beat = t * 10.5 + (s > 0 ? 1.7 : 0);
-        const busy = clamp(Math.sin(t * 0.8) * 3 + Math.sin(t * 0.31) + 2.1);
+        const s = a.side, beat = t * 10.5 + (s > 0 ? 1.7 : 0), w = s > 0 ? act.left : act.right;
+        const busy = clamp(Math.sin(t * 0.8) * 3 + Math.sin(t * 0.31) + 2.1) * (act.look > 0.02 ? 0 : 1);
         const down = Math.abs(Math.sin(beat));
         a.target.set(
           s * 0.15 + Math.sin(beat * 0.37) * 0.032 * busy,
           1.128 + down * 0.022 * busy,
-          0.585 + Math.sin(beat * 0.53) * 0.02 * busy);
-        a.hand.rotation.set(0.1 - down * 0.07 * busy, -s * 0.12, 0);
+          0.585 + Math.sin(beat * 0.53) * 0.02 * busy).applyMatrix4(steady);
+        a.hand.quaternion.setFromEuler(tilt.set(0.1 - down * 0.07 * busy, -s * 0.12, 0));
+        if (w > 0) {
+          // Palm flat against the side of the cube, fingers pointing away
+          body.worldToLocal(grip.copy(act.at));
+          grip.add(V(s * (CUBE / 2 + 0.036), -0.012, -0.085).applyQuaternion(level));
+          grip.y += Math.sin(w * Math.PI) * 0.1;
+          a.target.lerp(grip, w);
+          turned.setFromEuler(tilt.set(act.twist * s * 0.22, -s * 0.1, -s * 1.4));
+          a.hand.quaternion.slerp(turned, w);
+        }
+        a.hand.quaternion.premultiply(level);
         solveArm(a);
         return { side: s, x: a.target.x, busy, down: 1 - down };
       });
-      body.position.y = Math.sin(t * 1.6) * 0.004;
-      body.rotation.x = 0.045;
       // Eyes drift across the wide screen, with the odd glance at the keys.
-      const glance = Math.sin(t * 0.43) > 0.86 ? 0.24 : 0;
-      turn = damp(turn, Math.sin(t * 0.37) * 0.16 + Math.sin(t * 0.9) * 0.04, 3, dt);
-      nod = damp(nod, glance + 0.02, 4, dt);
+      const glance = Math.sin(t * 0.43) > 0.86 ? 0.24 : 0, idle = 1 - act.look;
+      turn = damp(turn, (Math.sin(t * 0.37) * 0.16 + Math.sin(t * 0.9) * 0.04) * idle - act.lean * 0.2, 4, dt);
+      nod = damp(nod, (glance + 0.02) * idle + act.look * 0.4 - lean * 0.8, 5, dt);
       head.rotation.set(nod + Math.sin(t * 1.6) * 0.006, turn, Math.sin(t * 0.5) * 0.018);
       if (t > blinkAt + 0.15) blinkAt = t + 1.8 + ((t * 7919) % 1) * 3;
       for (const e of eyes) e.scale.y = t > blinkAt ? 0.006 : 0.043;

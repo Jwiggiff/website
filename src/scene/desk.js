@@ -1,6 +1,8 @@
 // Josh's desk, modelled from a photo. The desktop surface is y = 1, the monitor
 // is towards -z, and he sits at +z.
 import * as THREE from "three";
+import { faShopify } from "@fortawesome/free-brands-svg-icons/faShopify";
+import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ball, box, clamp, cyl, group, lathe, matte, mesh, paint, random, tube } from "./kit.js";
 import { ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
@@ -64,7 +66,9 @@ function createMonitor(texture) {
   root.add(screen, bar, led, box(0.13, 0.08, 0.09, BLACK, -0.12, h / 2 + 0.075, 0.0, 0.012));
   root.position.set(0, SCREEN.y, SCREEN.z);
   const pole = group(cyl(0.032, 0.032, 0.75, BLACK, 0.45, TOP + 0.37, -0.82), cyl(0.12, 0.13, 0.025, BLACK, 0.45, TOP + 0.012, -0.82), box(0.62, 0.06, 0.05, BLACK, 0.2, SCREEN.y - 0.05, -0.8, 0.02), box(0.14, 0.14, 0.16, BLACK, 0, SCREEN.y - 0.05, -0.72, 0.01));
-  return group(root, pole);
+  const monitor = group(root, pole);
+  monitor.userData.screen = screen.material;
+  return monitor;
 }
 
 /* ---------- Keyboard and mouse ---------- */
@@ -186,28 +190,24 @@ function createSpeaker(x, z, yaw) {
   return root;
 }
 
-function createRubiks() {
-  const S = 0.195, c = S / 3;
-  const colors = { px: "#ff7a3d", nx: "#e23b3b", py: "#f7f4ec", ny: "#ffd23f", pz: "#2f66d6", nz: "#2fa866" };
-  // A few turns away from solved, so there's something left to do.
-  const rnd = random(17), names = Object.values(colors);
-  const pick = (own) => (rnd() < 0.5 ? own : names[Math.floor(rnd() * 6)]);
-  const cube = group(box(S * 0.985, S * 0.985, S * 0.985, "#38405b", 0, 0, 0, 0.014));
-  const faces = [["px", [0, Math.PI / 2, 0]], ["nx", [0, -Math.PI / 2, 0]], ["py", [-Math.PI / 2, 0, 0]], ["ny", [Math.PI / 2, 0, 0]], ["pz", [0, 0, 0]], ["nz", [0, Math.PI, 0]]];
-  for (const [name, rot] of faces) {
-    const side = new THREE.Group();
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++)
-        side.add(box(c * 0.87, c * 0.87, 0.008, paint(i || j ? pick(colors[name]) : colors[name]), i * c, j * c, S / 2, 0.0038));
-    side.rotation.set(...rot);
-    cube.add(side);
-  }
-  cube.position.y = 0.2;
-  cube.rotation.set(0.62, 0.0, 0.0);
-  const root = group(cube, cyl(0.045, 0.1, 0.065, "#3b4460", 0, 0.032, 0, 4), box(0.17, 0.012, 0.13, "#3b4460", 0, 0.006, 0.01, 0.005));
-  root.children[1].rotation.y = Math.PI / 4;
-  root.position.set(0.36, TOP, -0.41);
-  root.rotation.y = 0.5;
+// The Shopify bag, cut from the logo's own outline
+function createBag() {
+  const outline = faShopify.icon[4];
+  const { paths } = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${outline}"/></svg>`);
+  const shapes = paths.flatMap((p) => p.toShapes());
+  const area = (s) => Math.abs(THREE.ShapeUtils.area(s.getPoints()));
+  shapes.sort((a, b) => area(b) - area(a));
+  const [front, ...rest] = shapes;
+  const letter = front.holes.reduce((a, b) => (area(a) > area(b) ? a : b));
+  front.holes = front.holes.filter((h) => h !== letter);
+  const cut = (shape, depth, color, z) => mesh(new THREE.ExtrudeGeometry(shape, { depth, bevelSize: 5, bevelThickness: 5, bevelOffset: -4, bevelSegments: 2, curveSegments: 6 }), color, 0, 0, z);
+  const bag = group(cut(front, 96, "#95bf47", 0), ...rest.map((s) => cut(s, 86, "#5e8e3e", 5)), cut(new THREE.Shape(letter.getPoints()), 10, "#ffffff", 100));
+  const k = 0.3 / 496;
+  bag.scale.set(k, -k, k); // SVG counts downwards
+  bag.position.set(-224 * k, 504 * k, -50 * k);
+  const root = group(bag);
+  root.position.set(-0.34, TOP, -0.42);
+  root.rotation.y = 0.35;
   return root;
 }
 
@@ -228,7 +228,7 @@ function createPrint() {
   g.position.y = 0.022 + s + t / 2;
   g.rotation.y = 1.15;
   const root = group(cyl(0.135, 0.135, 0.02, paint("#b87a45"), 0, 0.01, 0, 48), g);
-  root.position.set(-0.34, TOP, -0.42);
+  root.position.set(0.36, TOP, -0.45);
   return root;
 }
 
@@ -395,7 +395,7 @@ function createHeadphones() {
 /* ---------- Everything ---------- */
 
 export function createDesk(screenTexture) {
-  const keyboard = createKeyboard(), tower = createTower();
+  const monitor = createMonitor(screenTexture), keyboard = createKeyboard(), tower = createTower();
   const ducks = [
     { x: -1.15, z: -0.42, yaw: 0.5, size: 1.35 },
     { x: 1.14, z: 0.02, yaw: 0.25, size: 0.8 },
@@ -403,13 +403,14 @@ export function createDesk(screenTexture) {
     { x: 1.8, y: TOP + 0.755, z: -0.3, yaw: 0.3, size: 1.1 },
   ].map(createDuck);
   const root = group(
-    createTable(), createMonitor(screenTexture), keyboard.root, createMouse(),
+    createTable(), monitor, keyboard.root, createMouse(),
     createSpeaker(-0.7, -0.45, 0.3), createSpeaker(0.72, -0.45, -0.3),
-    createRubiks(), createPrint(), createGrass(), tower.root, createCharger(), createHeadphones(),
+    createBag(), createPrint(), createGrass(), tower.root, createCharger(), createHeadphones(),
     box(0.5, 0.09, 0.09, BLACK, -0.12, TOP + 0.045, -0.66, 0.012),
     ...ducks.map((d) => d.root));
   return {
     root, ducks,
+    dim(k) { monitor.userData.screen.color.setScalar(k); },
     update(t, dt, hands) {
       keyboard.update(t, dt, hands);
       tower.update(dt);
