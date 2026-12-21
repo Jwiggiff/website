@@ -1,5 +1,6 @@
 // The Rubik's cube. It's a working one: 26 pieces and real quarter turns, so
-// when he solves it he is undoing the actual scramble. Tap it to set him off.
+// when he solves it he is undoing the actual scramble. Tap it and he solves it;
+// tap it again and he mixes it back up.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { box, clamp, cyl, group, matte, mesh } from "./kit.js";
@@ -13,7 +14,7 @@ const FACES = [
 const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
 
 // Where it lives, and where he holds it (world space)
-const REST = new THREE.Vector3(0.47, 1.212, -0.12), HOLD = new THREE.Vector3(0.2, 1.4, 0.35);
+const REST = new THREE.Vector3(0.35, 1.212, -0.12), HOLD = new THREE.Vector3(0.2, 1.4, 0.35);
 const restTilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.62, 0.5, 0, "YXZ"));
 
 const ease = (t) => ((t = clamp(t)), t * t * (3 - 2 * t));
@@ -97,17 +98,17 @@ export function createCube(onTurn) {
     get busy() { return clock >= 0; },
     play() {
       if (clock >= 0) return;
-      // Already solved? He mixes it up first, quickly.
-      const first = mixed.length ? [] : scramble(9);
-      const moves = undo(mixed.length ? mixed : first);
-      queue = [
-        ...first.map((move) => ({ move, time: 0.09 })),
-        ...moves.map((move, i) => ({ move, time: 0.27 - 0.11 * (i / moves.length), pause: i === 0 ? 0.35 : i % 5 === 4 ? 0.16 : 0.02 })),
-      ];
+      // Solving takes some thought; mixing it up doesn't.
+      if (mixed.length) {
+        queue = undo(mixed).map((move, i, { length }) => ({ move, time: 0.27 - 0.11 * (i / length), pause: i === 0 ? 0.35 : i % 5 === 4 ? 0.16 : 0.02 }));
+        mixed = [];
+      } else {
+        mixed = scramble(15);
+        queue = mixed.map((move) => ({ move, time: 0.13, pause: 0.01 }));
+      }
       let at = 0;
       for (const s of queue) at = s.end = (s.start = at + (s.pause ?? 0)) + s.time;
       work = at;
-      mixed = [];
       clock = done = 0;
     },
     update(dt) {

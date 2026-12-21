@@ -1,19 +1,17 @@
 import * as THREE from "three";
 import { createCube } from "./cube.js";
-import { createDesk, SCREEN } from "./desk.js";
+import { createDesk } from "./desk.js";
 import { createJosh } from "./josh.js";
 import { clamp, damp, lerp } from "./kit.js";
-import { createPage } from "./page.js";
 import { dress } from "./render.js";
 import { createDesktop } from "./wallpaper.js";
 
 const FOV = 30;
 
 // The whole move, as you scroll: orbit in over his shoulder, slip past the right
-// side of his head into his seat, lean in to the monitor, then read.
-const FLIGHT = 3.6; // screens of scrolling before the reading starts
-const SHOULDER = 0.46, SEATED = 0.84; // how far through the flight each part ends
-const EYE = [0, 1.79, 0.64], PAST = [0.85, 2.0, 0.95], DESKWARD = [0, 1.5, -0.6];
+// side of his head and round in front of his eyes, then settle back into them.
+const SHOULDER = 0.48, SEATED = 0.86; // how far through each part ends
+const EYE = [0, 1.79, 0.64], PAST = [0.85, 2.0, 0.95], SETTLE = [0, 0.03, 0.3], AHEAD = [0, 1.52, -0.6];
 
 // First part: the camera orbits `target` from azimuth `az` (0 is straight
 // behind him, positive is his right) and elevation `el`, far enough back to fit
@@ -41,9 +39,7 @@ export async function createScene(canvas) {
   josh.root.position.z = 1.03;
   josh.root.rotation.y = Math.PI;
   const cube = createCube(() => click());
-  const page = createPage(renderer.capabilities.maxTextureSize);
-  page.mesh.position.set(0, SCREEN.y, SCREEN.z + 0.006);
-  scene.add(desk.root, josh.root, cube.root, page.mesh);
+  scene.add(desk.root, josh.root, cube.root);
   const paintFrame = dress(renderer, scene);
 
   /* ---------- Camera ---------- */
@@ -53,29 +49,27 @@ export async function createScene(canvas) {
     const tan = Math.tan((FOV * Math.PI) / 360);
     return Math.max(size[1], (camera.aspect < 1 ? narrow : size[0]) / camera.aspect) / (2 * tan);
   };
-  const eye = new THREE.Vector3(), past = new THREE.Vector3(...PAST), ahead = new THREE.Vector3(), seat = new THREE.Vector3(...EYE);
+  const eye = new THREE.Vector3(), past = new THREE.Vector3(...PAST), ahead = new THREE.Vector3(...AHEAD), settle = new THREE.Vector3(...SETTLE), seat = new THREE.Vector3(...EYE);
   const smooth = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
-  const back = new THREE.Vector3(0.06, 0.1, 0.2); // sits up to see the cube
-  const middle = new THREE.Vector3(0, SCREEN.y, SCREEN.z);
-  let view = { fov: 50, w: 1.5, h: 0.88 }, open = 0;
+  const back = new THREE.Vector3(0.06, 0.08, -0.08); // shifts to see the cube
   const place = (t) => {
     orbit(clamp(t / SHOULDER));
-    const s = smooth((t - SHOULDER) / (SEATED - SHOULDER)), lean = smooth((t - SEATED) / (1 - SEATED));
-    open = lean;
+    const s = smooth((t - SHOULDER) / (SEATED - SHOULDER)), settled = smooth((t - SEATED) / (1 - SEATED));
     josh.head.visible = s < 0.985; // looking out of it from here on
     let fov = FOV;
     if (s > 0) {
       // From here on he carries the camera with him
       josh.ride(eye.copy(seat)).lerp(seat, 0.6);
       camera.position.multiplyScalar((1 - s) ** 2).addScaledVector(past, 2 * s * (1 - s)).addScaledVector(eye, s * s);
-      ahead.fromArray(DESKWARD).lerp(middle, lean);
       target.lerp(ahead, s);
-      fov = lerp(FOV, lerp(Math.min(76, view.fov * 1.18), view.fov, lean), s);
+      camera.position.addScaledVector(settle, settled);
+      const own = camera.aspect < 1 ? 74 : 54;
+      fov = lerp(FOV, own, s);
       // He looks at the cube while he's playing with it
       const look = smooth(cube.act.look) * s;
       target.lerp(cube.cube.position, look * 0.88);
       camera.position.addScaledVector(back, look);
-      fov = lerp(fov, camera.aspect < 1 ? 74 : 58, look);
+      fov = lerp(fov, own, look);
       camera.lookAt(target);
     }
     if (camera.fov !== fov) {
@@ -92,35 +86,25 @@ export async function createScene(canvas) {
     camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist).add(target);
     camera.lookAt(target);
   };
-  let flight = 1, scale = 1;
-  const main = canvas.parentElement;
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-
-    // The window fills a phone's width; on a wide screen it leaves the desk in view.
-    view.w = clamp(1.334 * camera.aspect, 0.58, 1.5);
-    const tall = Math.max(1.12, view.w / 0.94 / camera.aspect); // world height in view at the monitor
-    view.fov = (Math.atan(tall / 2 / (seat.z - SCREEN.z)) * 360) / Math.PI;
-    page.layout(view.w, view.h, Math.min(2.5, Math.max(1.5, devicePixelRatio)));
-    // One pixel of scrolling moves the page one pixel
-    flight = h * FLIGHT;
-    scale = ((h / tall) * view.h) / page.view;
-    main.style.height = `${Math.round(flight + (page.height - page.view) * scale + innerHeight)}px`;
   };
+  const readScroll = () => clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight));
 
   /* ---------- Things to tap ---------- */
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), spot = new THREE.Vector3();
   const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }];
+  // His head is hidden while we look out of it, but would still catch clicks
+  const shown = (o) => !o || (o.visible && shown(o.parent));
   const under = (e) => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     mouse.set((e.clientX / w) * 2 - 1, 1 - (e.clientY / h) * 2);
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects([desk.root, josh.root, cube.root, page.mesh], true).find((i) => i.object.isMesh && i.object.visible);
-    if (hit?.object === page.mesh) return { link: page.linkAt(hit.uv) };
+    const hit = ray.intersectObjects([desk.root, josh.root, cube.root], true).find((i) => i.object.isMesh && shown(i.object));
     const toy = toys.find((d) => { let o = hit?.object; while (o && o !== d.object) o = o.parent; return o; });
     if (toy || e.pointerType === "mouse") return toy ?? {};
     // Fingers are blunt: take the nearest toy within reach
@@ -157,12 +141,8 @@ export async function createScene(canvas) {
     o.stop(t + 0.035);
   };
   const onClick = (e) => {
-    if (e.target.closest?.("a")) return;
-    const { link, duck, object } = under(e);
-    if (link) {
-      if (link.url.startsWith("mailto:")) location.href = link.url;
-      else window.open(link.url, "_blank", "noopener");
-    } else if (duck) {
+    const { duck, object } = under(e);
+    if (duck) {
       duck.hop();
       squeak(1.15 / duck.root.scale.x);
     } else if (object) {
@@ -172,27 +152,19 @@ export async function createScene(canvas) {
   };
   const onMove = (e) => {
     if (e.pointerType === "touch") return;
-    const { link, object } = under(e);
-    document.body.style.cursor = link || object ? "pointer" : "";
-  };
-  // Tabbing through the page's real links brings each one up on the monitor
-  const onFocus = (e) => {
-    const spot = page.links.find((l) => l.url === e.target.getAttribute?.("href"));
-    if (spot) scrollTo({ top: flight + clamp(spot.y - page.view / 2, 0, page.height - page.view) * scale });
+    document.body.style.cursor = under(e).object ? "pointer" : "";
   };
 
   /* ---------- Loop ---------- */
   const started = performance.now();
-  let time = 0, previous = started, raf = 0, slow = 0, u = scrollY;
+  let time = 0, previous = started, raf = 0, slow = 0, u = readScroll();
   const step = (dt) => {
     // Reduced motion keeps the scroll-driven camera but stills everything else.
     if (!calm) time += dt;
-    u = calm ? scrollY : damp(u, scrollY, u > flight ? 14 : 7, dt);
+    u = calm ? readScroll() : damp(u, readScroll(), 7, dt);
     cube.update(dt);
     desk.update(time, dt, josh.update(time, dt, cube.act));
-    place(clamp(u / flight));
-    desk.dim(1 - open * 0.62);
-    page.update(open, clamp((u - flight) / scale, 0, page.height - page.view));
+    place(u);
     desktop.update(time);
     paintFrame(camera, ratio);
   };
@@ -215,19 +187,17 @@ export async function createScene(canvas) {
 
   addEventListener("resize", resize);
   addEventListener("click", onClick);
-  addEventListener("focusin", onFocus);
   addEventListener("pointermove", onMove, { passive: true });
   resize();
   step(0);
   raf = requestAnimationFrame(loop);
   // For poking at the scene from the console while developing
-  if (import.meta.env.DEV) window.desk = { cube, page, get flight() { return flight; }, get time() { return time; }, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
+  if (import.meta.env.DEV) window.desk = { cube, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return () => {
     cancelAnimationFrame(raf);
     removeEventListener("resize", resize);
     removeEventListener("click", onClick);
-    removeEventListener("focusin", onFocus);
     removeEventListener("pointermove", onMove);
     renderer.dispose();
   };

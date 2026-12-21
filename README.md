@@ -1,10 +1,8 @@
 # joshfriedman.dev
 
 Me at my desk, floating in a dark blue nowhere, in 3D. Scrolling brings the
-camera in over my right shoulder and into my seat, then scrolls through my
-resume on the monitor. Tap the Rubik's cube to have me solve it. Tap the ducks.
-
-To change the words on the monitor, edit `src/_data/site.yml`.
+camera in over my right shoulder and into my seat, to see it through my eyes.
+Tap the Rubik's cube to have me solve it, or mix it back up. Tap the ducks.
 
 Built with three.js, React and Vite. Everything is modelled in code, so there
 are no 3D files to export.
@@ -17,8 +15,8 @@ are no 3D files to export.
 | Me | `src/scene/josh.js` |
 | The desk and everything on it | `src/scene/desk.js` |
 | The Rubik's cube and solving it | `src/scene/cube.js` |
-| The page on the monitor | `src/scene/page.js` |
-| The monitor's wallpaper and code editor | `src/scene/wallpaper.js` |
+| The LEGO Shopify bag | `src/scene/bag.js` |
+| What's on the monitor | `src/scene/wallpaper.js` |
 
 The PDF resume is separate: `src/resume.jsx`, with its data in `src/_data`.
 
