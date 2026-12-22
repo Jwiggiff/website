@@ -1,10 +1,13 @@
 // Josh's desk, modelled from a photo. The desktop surface is y = 1, the monitor
 // is towards -z, and he sits at +z.
 import * as THREE from "three";
+import { faApple } from "@fortawesome/free-brands-svg-icons/faApple";
+import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
+import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createBag } from "./bag.js";
 import { ball, box, clamp, cyl, group, lathe, matte, mesh, paint, random, tube } from "./kit.js";
-import { ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
+import { capsule, ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
 
 export const TOP = 1;
 const BLACK = paint("#3e4765");
@@ -141,30 +144,38 @@ function createKeyboard() {
   };
 }
 
-// MX Master 3: a tall hump leaning away from the thumb, a wing for the thumb to
-// rest on, and two steel wheels. Front is -z.
+// MX Master 3: a low nose rising to a tall hump at the back, sweeping down on
+// the left into a wide flared rest for the thumb. Front is -z.
 const mouseSdf = (x, y, z) => {
-  const slope = y + x * 0.28;
-  let d = ellipsoid(x, slope, z, 0.004, 0, 0.03, 0.066, 0.08, 0.108);
-  d = smin(d, ellipsoid(x, slope, z, 0.006, 0.0, -0.045, 0.054, 0.056, 0.085), 0.05);
-  d = smax(d, -ellipsoid(x, y, z, -0.1, 0.056, 0.0, 0.04, 0.03, 0.09), 0.02); // thumb scoop
-  d = smin(d, ellipsoid(x, y, z, -0.05, 0.006, 0.035, 0.052, 0.016, 0.075), 0.024); // wing
-  return smax(d, -y, 0.008);
+  const slope = y + (x - 0.01) * 0.22;
+  let d = ellipsoid(x, slope, z, 0.02, 0, 0.026, 0.055, 0.08, 0.094);
+  d = smin(d, ellipsoid(x, slope, z, 0.016, 0, -0.058, 0.048, 0.043, 0.066), 0.045);
+  d = smax(d, -capsule(x, y, z, -0.066, 0.034, -0.07, -0.07, 0.03, 0.03, 0.034), 0.005); // hollow for the thumb
+  // The rest: a thin fin, widest towards the back
+  const wide = 0.066 + clamp((z + 0.05) / 0.12) * 0.03;
+  const fin = smax(Math.hypot(Math.max(0, -x - wide + 0.02, x), Math.max(0, Math.abs(z - 0.026) - 0.05)) - 0.02, y - 0.012 - (x + 0.09) * 0.24, 0.006);
+  d = smin(d, fin, 0.016);
+  return smax(d, -y, 0.003);
 };
 
 function createMouse() {
-  const steel = paint("#c9ccd4");
-  const shell = mesh(sculpt(mouseSdf, [-0.13, -0.015, -0.14], [0.09, 0.115, 0.16], 0.0032), paint("#424c6c", { vertexColors: true }));
-  const wheel = cyl(0.024, 0.024, 0.014, steel, 0.004, 0.044, -0.082);
+  const steel = paint("#c9ccd4"), dark = "#20263a";
+  const down = (x, z) => touch(mouseSdf, new THREE.Vector3(x, 0.3, z), new THREE.Vector3(0, -1, 0));
+  const shell = mesh(sculpt(mouseSdf, [-0.125, -0.012, -0.14], [0.09, 0.11, 0.14], 0.0018), paint("#333a50", { vertexColors: true }));
+  const nose = down(0.014, -0.082), wheel = cyl(0.017, 0.017, 0.013, steel, 0.014, nose.y - 0.007, -0.082, 18);
   wheel.rotation.z = Math.PI / 2;
-  const thumbWheel = cyl(0.014, 0.014, 0.016, steel, -0.057, 0.045, -0.012);
+  const side = touch(mouseSdf, new THREE.Vector3(-0.2, 0.058, -0.018), new THREE.Vector3(1, 0, 0));
+  const thumbWheel = cyl(0.011, 0.011, 0.024, steel, side.x + 0.006, 0.058, -0.018, 18);
   thumbWheel.rotation.x = Math.PI / 2;
-  // The split between the two main buttons, following the shell
-  const seam = tube([-0.108, -0.09, -0.06, -0.03].map((z) => touch(mouseSdf, new THREE.Vector3(0.004, 0.3, z), new THREE.Vector3(0, -1, 0))), 0.0022, "#3d4664");
-  const root = group(shell, wheel, thumbWheel, seam);
-  root.scale.setScalar(1.25);
-  root.position.set(0.8, TOP + 0.013, 0.24);
-  root.rotation.y = 0.1;
+  const root = group(shell, wheel, thumbWheel,
+    box(0.008, 0.006, 0.034, dark, side.x + 0.002, 0.041, -0.014, 0.002),
+    // The split between the buttons, and the line where they end
+    tube([-0.112, -0.095].map((z) => down(0.012, z)), 0.0016, dark),
+    tube([-0.045, -0.03, -0.014].map((z) => down(0.012, z)), 0.0016, dark),
+    tube([-0.02, 0.0, 0.02, 0.045].map((x) => down(x, -0.014)), 0.0016, dark));
+  root.scale.setScalar(1.5);
+  root.position.set(0.8, TOP + 0.013, 0.22);
+  root.rotation.y = 0.12;
   return root;
 }
 
@@ -281,64 +292,111 @@ function createGrass() {
   const root = group(
     lathe([[0, 0], [0.105, 0], [0.112, 0.02], [0.145, 0.27], [0.152, 0.275], [0.152, 0.3], [0.138, 0.3], [0.132, 0.26], [0, 0.26]], BLACK),
     mesh(mergeGeometries(blades), matte({ vertexColors: true })));
-  root.position.set(-1.82, TOP, -0.52);
+  root.position.set(-1.97, TOP, -0.66);
   return root;
 }
 
+// A squarish mini tower: plain front with a hexagon badge, flat top, and one
+// side of dark glass. Built with its front towards +x and the glass towards +z.
 function createTower() {
-  const W = 0.92, H = 0.74, D = 0.44, dark = paint("#3a435f");
+  const W = 0.94, H = 0.9, D = 0.54, FOOT = 0.03, mid = FOOT + H / 2;
+  const inside = paint("#2c3450"), part = paint("#465173"), side = W / 2;
+  const glow = (c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
   const shell = group(
-    box(W, 0.03, D, BLACK, 0, H, 0, 0.012), box(W, 0.03, D, BLACK, 0, 0.05, 0, 0.012),
-    ...[-1, 1].map((s) => box(0.03, H - 0.02, 0.05, BLACK, W / 2 - 0.015, H / 2 + 0.025, s * (D / 2 - 0.025), 0.012)), box(0.03, H - 0.02, D, BLACK, -W / 2 + 0.015, H / 2 + 0.025, 0, 0.012),
-    box(W - 0.02, H - 0.03, 0.02, dark, 0, H / 2 + 0.025, -D / 2 + 0.015, 0.005));
-  for (const x of [-0.38, 0.38]) for (const z of [-0.15, 0.15]) shell.add(box(0.09, 0.04, 0.06, BLACK, x, 0.02, z, 0.01));
-  const glow = (c, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
-  // Motherboard, memory, graphics card, cooler, drive
-  shell.add(box(0.5, 0.52, 0.015, "#434d6e", -0.14, 0.44, -D / 2 + 0.035, 0.004));
-  for (let i = 0; i < 4; i++) {
-    shell.add(box(0.017, 0.22, 0.05, "#4f5b81", 0.02 + i * 0.03, 0.52, -0.15, 0.003));
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.0125, 0.215, 0.014), glow(["#7f6bff", "#9d7bff", "#6f8bff", "#b58cff"][i]));
-    strip.position.set(0.02 + i * 0.03, 0.52, -0.118);
-    shell.add(strip);
+    box(0.075, H, D, BLACK, side - 0.0375, mid, 0, 0.034), // front, corners rounded
+    box(W - 0.07, 0.024, D - 0.004, BLACK, -0.035, FOOT + H - 0.012, 0, 0.008),
+    box(W - 0.13, 0.008, D - 0.07, "#4d577a", -0.03, FOOT + H + 0.002, 0, 0.003), // textured top
+    box(0.02, 0.006, 0.2, "#2f3751", side - 0.1, FOOT + H + 0.006, D / 2 - 0.16, 0.002), // ports
+    box(W - 0.06, 0.03, D - 0.004, BLACK, -0.03, FOOT + 0.015, 0, 0.008),
+    box(W - 0.06, H - 0.03, 0.018, BLACK, -0.03, mid, -D / 2 + 0.011, 0.005),
+    box(0.02, H - 0.02, D - 0.01, inside, -side + 0.012, mid, 0, 0.005),
+    // Frame around the glass
+    box(0.03, H - 0.03, 0.012, BLACK, -side + 0.017, mid, D / 2 - 0.008, 0.004),
+    box(0.03, H - 0.03, 0.012, BLACK, side - 0.085, mid, D / 2 - 0.008, 0.004));
+  for (const x of [-0.37, 0.37]) for (const z of [-0.2, 0.2]) shell.add(box(0.09, 0.035, 0.05, "#38405b", x, 0.0175, z, 0.008));
+  const badge = mesh(new THREE.TorusGeometry(0.036, 0.0035, 4, 6), "#2f3751", side + 0.001, FOOT + H * 0.26, 0);
+  badge.rotation.set(0, Math.PI / 2, 0);
+  shell.add(badge);
+
+  // Through the glass: power supply cover, board, graphics card, drive
+  shell.add(
+    box(W - 0.15, 0.19, D - 0.05, inside, -0.03, FOOT + 0.115, 0, 0.006),
+    box(0.5, 0.55, 0.014, "#3a4466", -0.15, 0.57, -D / 2 + 0.03, 0.004),
+    box(0.54, 0.055, 0.23, part, -0.16, 0.42, -0.1, 0.012),
+    box(0.46, 0.006, 0.01, glow("#8f7bff"), -0.16, 0.452, 0.01, 0.002),
+    box(0.04, 0.25, 0.2, part, 0.29, 0.64, -0.03, 0.006),
+    box(0.17, 0.23, 0.035, "#8f98b5", 0.21, 0.63, -0.16, 0.006),
+    box(0.13, 0.12, 0.003, "#e9ecf5", 0.21, 0.65, -0.141, 0.001),
+    box(0.13, 0.05, 0.003, "#3f63d8", 0.21, 0.56, -0.141, 0.001));
+  for (let i = 0; i < 4; i++) shell.add(box(0.014, 0.2, 0.045, "#5a679a", 0.03 + i * 0.028, 0.65, -0.215, 0.003));
+  // Rows of vent holes down the back
+  const holes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.004, 0.012, 0.026), paint("#6d7aa8"), 60);
+  for (let i = 0; i < 60; i++) holes.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-side + 0.024, 0.3 + (i % 20) * 0.028, 0.02 + Math.floor(i / 20) * 0.045));
+  shell.add(holes);
+
+  const blades = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const b = box(0.075, 0.036, 0.005, "#5a679a", 0.045, 0, 0, 0.002);
+    b.rotation.x = 0.5;
+    const arm = group(b);
+    arm.rotation.z = (i / 7) * Math.PI * 2;
+    blades.add(arm);
   }
-  shell.add(box(0.56, 0.055, 0.2, "#4d597e", -0.13, 0.27, -0.08, 0.01), box(0.5, 0.008, 0.012, glow("#8f7bff"), -0.13, 0.302, 0.02, 0.002));
-  const fans = [];
-  const fan = (x, y, z, r, turn) => {
-    const ring = mesh(new THREE.TorusGeometry(r, 0.009, 6, 20), glow("#6e5cff", 0.9));
-    ring.castShadow = false;
-    const blades = new THREE.Group();
-    for (let i = 0; i < 7; i++) {
-      const b = box(r * 0.8, r * 0.36, 0.006, "#55628b", r * 0.48, 0, 0, 0.002);
-      b.rotation.x = 0.5;
-      const arm = group(b);
-      arm.rotation.z = (i / 7) * Math.PI * 2;
-      blades.add(arm);
-    }
-    blades.add(cyl(r * 0.24, r * 0.24, 0.02, "#3b4461", 0, 0, 0));
-    blades.children.at(-1).rotation.x = Math.PI / 2;
-    const g = group(ring, blades);
-    g.position.set(x, y, z);
-    g.rotation.y = turn;
-    shell.add(g);
-    fans.push(blades);
-  };
-  fan(-0.15, 0.53, -0.1, 0.095, 0);
-  fan(0.4, 0.55, 0, 0.12, -Math.PI / 2);
-  fan(0.4, 0.27, 0, 0.12, -Math.PI / 2);
-  shell.add(box(0.2, 0.25, 0.05, "#a8a8b4", 0.24, 0.5, -0.13, 0.008), box(0.14, 0.13, 0.004, "#f2f2f5", 0.24, 0.52, -0.103, 0.001));
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.03, H - 0.05), matte({ color: "#373f5a", transparent: true, opacity: 0.3 }));
-  glass.position.set(0, H / 2 + 0.025, D / 2 - 0.006);
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(D - 0.08, H - 0.05), glass.material);
-  front.position.set(W / 2 - 0.008, H / 2 + 0.025, 0);
-  front.rotation.y = Math.PI / 2;
-  shell.add(glass, front);
-  const light = new THREE.PointLight("#9d8bff", 1.6, 1.2, 1.6);
-  light.position.set(0.02, 0.45, 0.06);
-  shell.add(light);
-  // Side on, so the window faces the monitor and the fans face Josh
-  shell.position.set(1.8, TOP, -0.46);
+  const ring = mesh(new THREE.TorusGeometry(0.095, 0.007, 6, 20), glow("#6e5cff"));
+  ring.castShadow = false;
+  const fan = group(ring, blades);
+  fan.position.set(-0.17, 0.65, -0.15);
+  shell.add(fan);
+
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.12, H - 0.04), matte({ color: "#161c30", transparent: true, opacity: 0.5 }));
+  glass.position.set(-0.035, mid, D / 2 - 0.004);
+  const light = new THREE.PointLight("#9d8bff", 1.1, 1, 1.6);
+  light.position.set(-0.05, 0.62, 0.08);
+  shell.add(glass, light);
+  // Side on, so the glass faces the monitor and the plain front faces Josh
+  shell.position.set(1.86, TOP, -0.45);
   shell.rotation.y = -Math.PI / 2;
-  return { root: shell, update: (dt) => fans.forEach((f) => (f.rotation.z -= dt * 7)) };
+  return { root: shell, top: TOP + FOOT + H + 0.006, update: (dt) => (blades.rotation.z -= dt * 5) };
+}
+
+// A closed laptop standing on its edge in a faceted stand, lid towards Josh.
+function createLaptop() {
+  const LONG = 0.94, HIGH = 0.66, LIFT = 0.02, metal = paint("#7e88a6");
+  const slab = (thick, x) => {
+    const r = 0.036, a = LONG / 2, s = new THREE.Shape();
+    s.moveTo(-a + r, 0);
+    s.lineTo(a - r, 0); s.absarc(a - r, r, r, -Math.PI / 2, 0);
+    s.lineTo(a, HIGH - r); s.absarc(a - r, HIGH - r, r, 0, Math.PI / 2);
+    s.lineTo(-a + r, HIGH); s.absarc(-a + r, HIGH - r, r, Math.PI / 2, Math.PI);
+    s.lineTo(-a, r); s.absarc(-a + r, r, r, Math.PI, Math.PI * 1.5);
+    const bevel = 0.004, m = mesh(new THREE.ExtrudeGeometry(s, { depth: thick - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: 6 }), metal, x + bevel, LIFT, 0);
+    m.rotation.y = Math.PI / 2; // the shape's x runs along -z
+    return m;
+  };
+  const logo = new THREE.Group(), k = 0.115 / 512;
+  const { paths } = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${faApple.icon[4]}"/></svg>`);
+  for (const shape of paths.flatMap((q) => q.toShapes())) logo.add(mesh(new THREE.ExtrudeGeometry(shape, { depth: 8, bevelEnabled: false, curveSegments: 6 }), "#d5dcec"));
+  logo.scale.set(k, -k, k);
+  logo.position.set(0.0265, LIFT + HIGH / 2 + 256 * k, faApple.icon[0] * k * 0.5);
+  logo.rotation.y = Math.PI / 2;
+
+  // Two folded-paper wedges on a plate. The top edge of each runs downhill.
+  const stand = paint("#39425e");
+  const wedge = (turn) => {
+    const m = mesh(new ConvexGeometry([
+      [0.03, 0, -0.19], [0.03, 0, 0.19], [0.13, 0, -0.14], [0.115, 0, 0.17],
+      [0.03, 0.23, -0.15], [0.03, 0.13, 0.18], [0.042, 0.225, -0.15], [0.05, 0.12, 0.175],
+      [0.1, 0.07, -0.17], [0.09, 0.05, 0.185],
+    ].map((q) => new THREE.Vector3(...q))), stand);
+    m.rotation.y = turn;
+    return m;
+  };
+  const root = group(slab(0.016, 0.009), slab(0.03, -0.0225), logo, wedge(0), wedge(Math.PI), box(0.14, 0.016, 0.34, stand, 0, 0.008, 0, 0.004),
+    tube([[0, 0.42, -LONG / 2], [0, 0.4, -LONG / 2 - 0.07], [0.02, 0.14, -LONG / 2 - 0.13], [0.08, 0.012, -LONG / 2 - 0.2], [0.2, 0.01, -LONG / 2 - 0.42]], 0.009, "#38405b"));
+  // Ports on the end that faces the room
+  for (const [y, h] of [[0.1, 0.05], [0.17, 0.022], [0.25, 0.09]]) root.add(box(0.012, h, 0.004, "#2f3751", -0.008, LIFT + y, LONG / 2, 0.001));
+  root.position.set(-1.57, TOP, 0.1);
+  return root;
 }
 
 function createCharger() {
@@ -376,14 +434,14 @@ export function createDesk(screenTexture) {
     { x: -1.15, z: -0.42, yaw: 0.5, size: 1.35 },
     { x: 1.14, z: 0.02, yaw: 0.25, size: 0.8 },
     { x: 0.03, z: -0.42, yaw: 0.3, size: 1, shades: true },
-    { x: 1.8, y: TOP + 0.755, z: -0.3, yaw: 0.3, size: 1.1 },
+    { x: 1.86, y: tower.top, z: -0.28, yaw: 0.3, size: 1.1 },
   ].map(createDuck);
   bag.position.set(-0.34, TOP, -0.42);
   bag.rotation.y = 0.35;
   const root = group(
     createTable(), createMonitor(screenTexture), keyboard.root, createMouse(),
     createSpeaker(-0.7, -0.45, 0.3), createSpeaker(0.72, -0.45, -0.3),
-    bag, createPrint(), createGrass(), tower.root, createCharger(), createHeadphones(),
+    bag, createPrint(), createGrass(), tower.root, createLaptop(), createCharger(), createHeadphones(),
     box(0.5, 0.09, 0.09, BLACK, -0.12, TOP + 0.045, -0.66, 0.012),
     ...ducks.map((d) => d.root));
   return {
