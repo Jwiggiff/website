@@ -199,13 +199,18 @@ function createSpeaker(x, z, yaw) {
 }
 
 function createPrint() {
-  // White 3D print on a wooden coaster: one unbroken path folded into a cube.
-  // Eight corners of a cube joined in a loop, each with a nested, smaller turn.
-  const s = 0.075, u = 0.032, loop = [
-    [-s, -s, -s], [s, -s, -s], [s, -s, s], [u, -s, s], [u, u, s], [s, u, s], [s, s, s], [s, s, -s], [u, s, -s], [u, -u, -s],
-    [-s, -u, -s], [-s, s, -s], [-s, s, s], [-u, s, s], [-u, -u, s], [-s, -u, s], [-s, -s, s], [-s, -s, -s],
+  // White 3D print on a wooden coaster: one closed path that draws a square on
+  // each face of a cube in turn. Every other edge is shared by two squares; the
+  // rest are doubled, each bar set in from the edge along its own face.
+  const s = 0.08, u = 0.044, loop = [
+    [-u, s, s], [u, s, s], [u, s, -u], [-s, s, -u], // top
+    [-s, s, u], [-s, -u, u], [-s, -u, -s], // left
+    [-s, u, -s], [u, u, -s], [u, -s, -s], // back
+    [-u, -s, -s], [-u, -s, u], [s, -s, u], // bottom
+    [s, -s, -u], [s, u, -u], [s, u, s], // right
+    [s, -u, s], [-u, -u, s], [-u, s, s], // front
   ].map((p) => new THREE.Vector3(...p));
-  const pla = paint("#efece4"), g = new THREE.Group(), t = 0.026;
+  const pla = paint("#efece4"), g = new THREE.Group(), t = 0.023;
   for (let i = 0; i < loop.length - 1; i++) {
     const a = loop[i], b = loop[i + 1], mid = a.clone().add(b).multiplyScalar(0.5);
     const len = a.distanceTo(b);
@@ -215,7 +220,7 @@ function createPrint() {
   g.position.y = 0.022 + s + t / 2;
   g.rotation.y = 1.15;
   const root = group(cyl(0.135, 0.135, 0.02, paint("#b87a45"), 0, 0.01, 0, 48), g);
-  root.position.set(0.36, TOP, -0.45);
+  root.position.set(1.03, TOP, -0.4);
   return root;
 }
 
@@ -404,7 +409,7 @@ function createCharger() {
   phone.rotation.x = -0.3;
   phone.position.set(0, 0.025, 0.04);
   const root = group(box(0.17, 0.022, 0.18, BLACK, 0, 0.011, 0, 0.009), box(0.17, 0.02, 0.03, BLACK, 0, 0.03, 0.055, 0.008), phone);
-  root.position.set(1.12, TOP, -0.38);
+  root.position.set(1.37, TOP, -0.38);
   root.rotation.y = -0.18;
   return root;
 }
