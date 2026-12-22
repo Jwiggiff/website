@@ -2,13 +2,16 @@
 // parts together like clay, then turn it into a mesh with surface nets.
 import * as THREE from "three";
 
+// Math.hypot guards against overflow, which makes it several times slower
+const hypot = (a, b, c = 0) => Math.sqrt(a * a + b * b + c * c);
+
 export const sphere = (x, y, z, cx, cy, cz, r) =>
-  Math.hypot(x - cx, y - cy, z - cz) - r;
+  hypot(x - cx, y - cy, z - cz) - r;
 
 export const ellipsoid = (x, y, z, cx, cy, cz, rx, ry, rz) => {
   const px = x - cx, py = y - cy, pz = z - cz;
-  const k0 = Math.hypot(px / rx, py / ry, pz / rz);
-  const k1 = Math.hypot(px / (rx * rx), py / (ry * ry), pz / (rz * rz));
+  const k0 = hypot(px / rx, py / ry, pz / rz);
+  const k1 = hypot(px / (rx * rx), py / (ry * ry), pz / (rz * rz));
   return k1 < 1e-6 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
 };
 
@@ -17,12 +20,12 @@ export const capsule = (x, y, z, ax, ay, az, bx, by, bz, r1, r2 = r1) => {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const t = Math.min(1, Math.max(0,
     ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz)));
-  return Math.hypot(x - ax - dx * t, y - ay - dy * t, z - az - dz * t) - (r1 + (r2 - r1) * t);
+  return hypot(x - ax - dx * t, y - ay - dy * t, z - az - dz * t) - (r1 + (r2 - r1) * t);
 };
 
 // Torus lying in the XZ plane.
 export const torus = (x, y, z, cx, cy, cz, R, r) =>
-  Math.hypot(Math.hypot(x - cx, z - cz) - R, y - cy) - r;
+  hypot(hypot(x - cx, z - cz) - R, y - cy) - r;
 
 export const smin = (a, b, k) => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
@@ -109,7 +112,7 @@ export function sculpt(sdf, min, max, step, tint) {
     let a = sdf(x + e, y, z) - sdf(x - e, y, z);
     let b = sdf(x, y + e, z) - sdf(x, y - e, z);
     let d = sdf(x, y, z + e) - sdf(x, y, z - e);
-    const l = Math.hypot(a, b, d) || 1;
+    const l = hypot(a, b, d) || 1;
     a /= l; b /= l; d /= l;
     normal.set([a, b, d], i * 3);
     let open = 0;
