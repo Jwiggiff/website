@@ -3,11 +3,11 @@
 import * as THREE from "three";
 import { CUBE } from "./cube.js";
 import { sculpt, sphere, ellipsoid, capsule, torus, smin, smax, touch } from "./sdf.js";
-import { ball, box, clamp, cyl, damp, group, matte, mesh, paint, random, tube } from "./kit.js";
+import { ball, box, canvasTexture, clamp, cyl, damp, group, matte, mesh, paint, random, tube } from "./kit.js";
 
 const LOOK = {
   skin: "#efbd9b", blush: "#e58d76", hair: "#3d241b", hairLight: "#6a4330", iris: "#6f8ea3",
-  tee: "#7fa9d1", jeans: "#4a5788", shoes: "#f3f3f5",
+  tee: "#2e2d37", print: "#e8743b", jeans: "#292c3a", shoes: "#24262f",
 };
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -35,25 +35,24 @@ const scalpSdf = (x, y, z) => {
   return smax(d, -0.27 - y - z * 0.1, 0.04); // nape
 };
 
-// One lock of hair: a flat, tapered ribbon with a lazy S-bend, kept
-// chunky so the hair reads as a few big shapes. Runs along +x, about one unit long, and curves
-// down with the head; +y points away from the scalp.
-function lockGeometry(rnd) {
-  const SEG = 7, RAD = 6, phase = rnd() * 6, sway = 0.1 + rnd() * 0.1;
-  const pts = Array.from({ length: 9 }, (_, i) => {
-    const t = i / 8;
-    return V(t, Math.sin(t * Math.PI) * 0.13 - 0.42 * t * t - 0.03, Math.sin(phase + t * 6.6) * sway * (0.3 + t));
-  });
+// One curl: a thick lock that follows the head, then flicks up and out at the
+// end like a comma. Runs along +x, about one unit long; +y points off the scalp.
+function curlGeometry(rnd) {
+  const SEG = 9, RAD = 6, pts = [V(0, -0.04, 0)], hook = 2.3 + rnd() * 0.9, sway = (rnd() - 0.5) * 1.5;
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12, bend = 0.55 - 1.5 * Math.min(1, t / 0.55) + hook * clamp((t - 0.5) / 0.5) ** 1.3;
+    const step = 0.105 * (1 - 0.35 * t), side = Math.sin(t * 4.5) * sway * 0.6;
+    pts.push(pts.at(-1).clone().add(V(Math.cos(bend) * step, Math.sin(bend) * step, side * step)));
+  }
   const curve = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(curve, SEG, 1, RAD);
   const p = g.attributes.position, c = V(), v = V();
   for (let i = 0; i <= SEG; i++) {
-    const t = i / SEG;
+    const t = i / SEG, fat = Math.min(1, 0.55 + t * 1.6) * Math.sqrt(1 - t * t * 0.985);
     curve.getPointAt(t, c);
-    const thick = Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) ** 0.75 + 0.01;
     for (let k = 0; k <= RAD; k++) {
-      const n = i * (RAD + 1) + k, groove = thick * 1.25;
+      const n = i * (RAD + 1) + k;
       v.fromBufferAttribute(p, n).sub(c);
-      p.setXYZ(n, c.x + v.x * groove * 0.1, c.y + v.y * groove * 0.105, c.z + v.z * groove * 0.215);
+      p.setXYZ(n, c.x + v.x * fat * 0.13, c.y + v.y * fat * 0.13, c.z + v.z * fat * 0.2);
     }
   }
   g.computeVertexNormals();
@@ -61,47 +60,59 @@ function lockGeometry(rnd) {
 }
 
 function buildHair() {
-  const rnd = random(31), N = 150, KINDS = 6;
+  const rnd = random(12), N = 112, KINDS = 7;
   const kinds = Array.from({ length: KINDS }, () => []);
   const m = new THREE.Matrix4(), X = V(), Y = V(), Zz = V(), scale = V();
   for (let i = 0; i < N; i++) {
-    const y = 1 - ((i + 0.5) / N) * 1.6, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
+    const y = 1 - ((i + 0.5) / N) * 1.66, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
     Y.set(Math.cos(a) * r, y, Math.sin(a) * r);
     const p = V(Y.x * 0.325, 0.06 + Y.y * 0.375, Y.z * 0.352 - 0.02), ax = Math.abs(p.x);
     // Hairline, sideburns, ears and nape
-    if (p.z > 0.05 && p.y < 0.3 - clamp((ax - 0.18) / 0.1) * 0.1) continue;
-    if (ax > 0.2 && p.z > -0.14 && p.y < 0.13) continue;
-    if (p.y < (p.z < -0.1 ? -0.21 : -0.12)) continue;
-    const top = clamp((p.y - 0.06) / 0.24); // 0 = short sides, 1 = full length
-    const long = 0.17 + top * 0.13 + rnd() * 0.05;
-    p.addScaledVector(Y, -0.004 + top * (0.03 + rnd() * 0.035));
-    // Everything falls away from the crown, pushed over to one side on top.
-    X.set(p.x + top * 0.12, -0.25 - (1 - top) * 0.6, (p.z + 0.13) * (0.4 + top)).applyAxisAngle(Y, (rnd() - 0.5) * (0.4 + top * 0.8));
-    // At the forehead it lifts up and off to the side instead of hanging down.
+    if (p.z > 0.05 && p.y < 0.3 - clamp((ax - 0.18) / 0.1) * 0.08) continue;
+    if (ax > 0.2 && p.z > -0.12 && p.y < 0.14) continue;
+    if (p.y < (p.z < -0.1 ? -0.2 : -0.04)) continue;
+    if (p.y < -0.13 && ax > 0.19) continue;
+    const top = clamp((p.y - 0.02) / 0.26), nape = clamp((-0.02 - p.y) / 0.15);
+    const long = 0.23 + top * 0.09 + nape * 0.05 + rnd() * 0.06;
+    p.addScaledVector(Y, 0.004 + top * (0.025 + rnd() * 0.04));
+    // Everything falls away from the crown, each curl wandering off a little
+    X.set(p.x + top * 0.1, -0.3 - (1 - top) * 0.6, (p.z + 0.13) * (0.4 + top)).applyAxisAngle(Y, (rnd() - 0.5) * (0.9 + top * 0.9));
+    // At the forehead it lifts up and off to the side instead of hanging down
     const fringe = clamp((p.z - 0.1) / 0.1) * clamp((0.47 - p.y) / 0.08);
     if (fringe) {
-      X.lerp(pole.set(p.x > -0.08 ? 0.9 : -0.9, 1.05, -0.3).applyAxisAngle(Y, (rnd() - 0.5) * 0.5), fringe);
-      p.addScaledVector(Y, fringe * 0.022);
+      X.lerp(pole.set(p.x > -0.08 ? 0.9 : -0.9, 0.8, -0.1).applyAxisAngle(Y, (rnd() - 0.5) * 0.7), fringe);
+      p.addScaledVector(Y, fringe * 0.02);
     }
     X.addScaledVector(Y, -X.dot(Y)).normalize();
     Zz.crossVectors(X, Y);
-    m.makeBasis(X, Y, Zz).scale(scale.set(long, long * (0.7 + top * 0.55), long * (1 + top * 0.25))).setPosition(p);
+    // Roll some over, so the flicks don't all point the same way
+    m.makeBasis(X, Y, Zz).multiply(new THREE.Matrix4().makeRotationX((rnd() - 0.5) * 1.3)).scale(scale.set(long, long, long * 1.15)).setPosition(p);
     kinds[i % KINDS].push([m.clone(), rnd()]);
   }
-  // A whorl over the crown, where the locks above all point away from each other
-  for (let i = 0; i < 16; i++) {
-    const a = i * 2.4, long = 0.23 + rnd() * 0.05;
+  // Loose curls tumbling onto the forehead
+  for (const [x, y, dx, long] of [[-0.2, 0.36, -0.5, 0.2], [-0.1, 0.4, 0.5, 0.23], [0.01, 0.405, -0.45, 0.22], [0.1, 0.4, 0.55, 0.24], [0.2, 0.36, 0.4, 0.2]]) {
+    const p = touch(scalpSdf, V(x, y, 0.8), V(0, 0, -1));
+    Y.set(p.x / 0.114, (p.y - 0.06) / 0.16, (p.z + 0.022) / 0.135).normalize();
+    p.addScaledVector(Y, 0.03);
+    X.set(dx, -1, 0).addScaledVector(Y, -Y.dot(pole.set(dx, -1, 0))).normalize();
+    Zz.crossVectors(X, Y);
+    m.makeBasis(X, Y, Zz).scale(scale.set(long, long, long * 1.2)).setPosition(p);
+    kinds[Math.floor(rnd() * KINDS)].push([m.clone(), rnd()]);
+  }
+  // A whorl over the crown, where the curls above all point away from each other
+  for (let i = 0; i < 11; i++) {
+    const a = i * 2.4, long = 0.26 + rnd() * 0.06;
     Y.set(0, 1, -0.18).normalize();
     X.set(Math.cos(a), 0, Math.sin(a)).addScaledVector(Y, -Y.z * Math.sin(a)).normalize();
     Zz.crossVectors(X, Y);
-    const p = V(0, 0.468 + rnd() * 0.02, -0.09).addScaledVector(X, -long * (0.2 + rnd() * 0.25));
-    m.makeBasis(X, Y, Zz).scale(scale.set(long, long, long * 1.2)).setPosition(p);
+    const p = V(0, 0.475 + rnd() * 0.02, -0.09).addScaledVector(X, -long * (0.15 + rnd() * 0.25));
+    m.makeBasis(X, Y, Zz).scale(scale.set(long, long * 0.8, long * 1.2)).setPosition(p);
     kinds[i % KINDS].push([m.clone(), rnd()]);
   }
   const material = matte({});
   const dark = new THREE.Color(LOOK.hair), lightest = new THREE.Color(LOOK.hairLight), c = new THREE.Color();
   return group(...kinds.map((list) => {
-    const locks = new THREE.InstancedMesh(lockGeometry(rnd), material, list.length);
+    const locks = new THREE.InstancedMesh(curlGeometry(rnd), material, list.length);
     list.forEach(([matrix, tone], i) => {
       locks.setMatrixAt(i, matrix);
       locks.setColorAt(i, c.lerpColors(dark, lightest, tone * tone));
@@ -144,6 +155,37 @@ const shoeSdf = (x, y, z) => {
 
 const clay = (color, extra) => paint(color, { vertexColors: true, ...extra });
 const SKIN = clay(LOOK.skin);
+
+// The shrimp on his tee, in orange line work
+function drawShrimp(ctx) {
+  ctx.strokeStyle = LOOK.print;
+  ctx.lineCap = ctx.lineJoin = "round";
+  const line = (d, w = 11) => { ctx.lineWidth = w; ctx.stroke(new Path2D(d)); };
+  line("M318 128 L250 92 C130 74 74 160 84 236 C92 296 134 332 186 340"); // back
+  line("M318 128 L252 158 C190 160 164 196 172 232 C178 258 196 272 214 280"); // belly
+  line("M192 86 C178 118 184 144 206 164 M130 118 C132 150 152 172 182 184 M94 178 C112 200 140 212 170 212 M88 250 C112 246 144 244 174 240 M122 312 C136 290 160 270 188 266", 8);
+  line("M186 340 C206 372 246 388 282 380 C262 356 262 340 276 318 C252 318 232 300 214 280 M204 322 C228 334 246 346 262 360", 9); // tail
+  line("M222 164 L236 204 M204 178 L226 222 M190 200 L218 240 M184 224 L212 254", 8); // legs
+  line("M314 122 C376 96 372 42 292 34 C214 26 146 34 106 62 M316 134 C360 150 372 196 340 234", 7); // feelers
+  ctx.fillStyle = LOOK.print;
+  ctx.beginPath(); ctx.arc(250, 122, 10, 0, 7); ctx.fill();
+}
+
+// Printed on the chest like the real one, and on the back, which is what you see
+function buildPrints() {
+  const material = matte({ map: canvasTexture(400, 420, drawShrimp).texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  return [-1, 1].map((face) => {
+    const size = 0.27, g = new THREE.PlaneGeometry(size, size * 1.05, 14, 14), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const at = touch(teeSdf, V(p.getX(i) * face, (face > 0 ? 1.09 : 1.2) + p.getY(i), face * 0.6), V(0, 0, -face));
+      p.setXYZ(i, at.x, at.y, at.z + face * 0.006);
+    }
+    g.computeVertexNormals();
+    const m = mesh(g, material);
+    m.castShadow = false;
+    return m;
+  });
+}
 
 /* ---------- Head ---------- */
 
@@ -199,10 +241,30 @@ function buildHead() {
     m.castShadow = false;
     return m;
   };
-  const upper = (t) => -0.178 + t * t * 0.04;
+  // Moustache: two tapered halves following the lip
+  const lip = [0.004, 0.04, 0.075, 0.106].map((x, i) => onFace(x, [-0.128, -0.131, -0.143, -0.166][i], 0.002));
+  head.add(mesh(sculpt((x, y, z) => {
+    const ax = Math.abs(x);
+    let d = 1;
+    for (let i = 0; i < 3; i++) d = smin(d, capsule(ax, y, z, ...lip[i].toArray(), ...lip[i + 1].toArray(), [0.021, 0.023, 0.018][i], [0.023, 0.018, 0.007][i]), 0.006);
+    return d;
+  }, [-0.14, -0.2, 0.2], [0.14, -0.08, 0.44], 0.0062), clay(LOOK.hair)));
+
+  // White sunglasses
+  const white = paint("#f4f3f1"), tint = paint("#1d2130");
+  for (const s of [-1, 1]) {
+    const lens = group(box(0.205, 0.142, 0.026, white, 0, 0, 0, 0.012), box(0.158, 0.098, 0.03, tint, 0, -0.002, 0.003, 0.014));
+    lens.position.set(s * 0.122, 0.042, 0.362);
+    lens.rotation.set(-0.06, s * 0.24, s * 0.05);
+    const arm = tube([[s * 0.216, 0.078, 0.335], [s * 0.3, 0.07, 0.22], [s * 0.342, 0.064, 0.07], [s * 0.34, 0.06, 0.01]], 0.017, white);
+    head.add(lens, arm);
+  }
+  head.add(box(0.06, 0.03, 0.026, white, 0, 0.062, 0.385, 0.01));
+
+  const upper = (t) => -0.186 + t * t * 0.03;
   head.add(
-    strip(upper, (t) => -0.232 + t * t * 0.094, 0.118, 0.004, "#7a2c33"),
-    strip(upper, (t) => -0.206 + t * t * 0.068, 0.108, 0.007, "#fffaf2"));
+    strip(upper, (t) => -0.222 + t * t * 0.066, 0.092, 0.004, "#7a2c33"),
+    strip(upper, (t) => -0.206 + t * t * 0.05, 0.083, 0.007, "#fffaf2"));
   return { head, eyes };
 }
 
@@ -273,6 +335,7 @@ export function createJosh() {
   head.scale.setScalar(HEAD_SCALE);
   const body = group(
     mesh(sculpt(teeSdf, [-0.4, 0.58, -0.36], [0.4, 1.42, 0.36], 0.0095), clay(LOOK.tee)),
+    ...buildPrints(),
     mesh(sculpt(neckSdf, [-0.15, 1.12, -0.16], [0.15, 1.7, 0.16], 0.02), SKIN),
     head);
   const arms = [buildArm(-1), buildArm(1)];

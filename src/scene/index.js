@@ -9,9 +9,11 @@ import { createDesktop } from "./wallpaper.js";
 const FOV = 30;
 
 // The whole move, as you scroll: orbit in over his shoulder, slip past the right
-// side of his head and round in front of his eyes, then settle back into them.
-const SHOULDER = 0.48, SEATED = 0.86; // how far through each part ends
-const EYE = [0, 1.79, 0.64], PAST = [0.85, 2.0, 0.95], SETTLE = [0, 0.03, 0.3], AHEAD = [0, 1.52, -0.6];
+// side of his head with room to spare, to just in front of his eyes. Only
+// then, with his head behind the camera and hidden, settle back into them.
+const SHOULDER = 0.46, SEATED = 0.88; // how far through each part ends
+const EYE = [0, 1.8, 0.56], WIDE = [1.5, 2.3, 1.5], ROUND = [0.95, 1.86, 0.26], SETTLE = [0, 0.02, 0.38], AHEAD = [0, 1.52, -0.6];
+const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his head while it's there
 
 // First part: the camera orbits `target` from azimuth `az` (0 is straight
 // behind him, positive is his right) and elevation `el`, far enough back to fit
@@ -49,7 +51,7 @@ export async function createScene(canvas) {
     const tan = Math.tan((FOV * Math.PI) / 360);
     return Math.max(size[1], (camera.aspect < 1 ? narrow : size[0]) / camera.aspect) / (2 * tan);
   };
-  const eye = new THREE.Vector3(), past = new THREE.Vector3(...PAST), ahead = new THREE.Vector3(...AHEAD), settle = new THREE.Vector3(...SETTLE), seat = new THREE.Vector3(...EYE);
+  const eye = new THREE.Vector3(), skull = new THREE.Vector3(), wide = new THREE.Vector3(...WIDE), round = new THREE.Vector3(...ROUND), ahead = new THREE.Vector3(...AHEAD), settle = new THREE.Vector3(...SETTLE), seat = new THREE.Vector3(...EYE);
   const smooth = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
   const back = new THREE.Vector3(0.06, 0.08, -0.08); // shifts to see the cube
   const place = (t) => {
@@ -60,16 +62,21 @@ export async function createScene(canvas) {
     if (s > 0) {
       // From here on he carries the camera with him
       josh.ride(eye.copy(seat)).lerp(seat, 0.6);
-      camera.position.multiplyScalar((1 - s) ** 2).addScaledVector(past, 2 * s * (1 - s)).addScaledVector(eye, s * s);
+      const r = 1 - s;
+      camera.position.multiplyScalar(r ** 3).addScaledVector(wide, 3 * r * r * s).addScaledVector(round, 3 * r * s * s).addScaledVector(eye, s ** 3);
       target.lerp(ahead, s);
       camera.position.addScaledVector(settle, settled);
-      const own = camera.aspect < 1 ? 74 : 54;
-      fov = lerp(FOV, own, s);
+      const tall = camera.aspect < 1;
+      fov = lerp(FOV, tall ? 74 : 54, s);
       // He looks at the cube while he's playing with it
       const look = smooth(cube.act.look) * s;
       target.lerp(cube.cube.position, look * 0.88);
       camera.position.addScaledVector(back, look);
-      fov = lerp(fov, own, look);
+      // Wherever he leans, stay out of his head
+      josh.ride(skull.fromArray(HEAD));
+      const gap = camera.position.distanceTo(skull), clear = CLEAR * (1 - settled);
+      if (gap < clear) camera.position.sub(skull).multiplyScalar(clear / gap).add(skull);
+      fov = lerp(fov, tall ? 74 : 54, look);
       camera.lookAt(target);
     }
     if (camera.fov !== fov) {
