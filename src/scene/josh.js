@@ -6,7 +6,7 @@ import { sculpt, sphere, ellipsoid, capsule, torus, smin, smax, touch } from "./
 import { ball, box, clamp, cyl, damp, group, matte, mesh, paint, random, tube } from "./kit.js";
 
 const LOOK = {
-  skin: "#efbd9b", blush: "#e58d76", brow: "#33211b", hair: "#3c2720", lips: "#e3a68b", iris: "#4d5f58",
+  skin: "#efbd9b", blush: "#e58d76", brow: "#33211b", hair: "#3c2720", lips: "#dc957f", mouth: "#8a4a41", iris: "#4d5f58",
   tee: "#2e2d37", jeans: "#292c3a", shoes: "#24262f",
 };
 
@@ -15,7 +15,7 @@ const UPPER = 0.36, FORE = 0.4, HEAD = V(0, 1.665, 0.03), HEAD_SCALE = 0.74;
 
 /* ---------- Shapes ---------- */
 
-const skullSdf = (x, y, z) => {
+const headSdf = (x, y, z) => {
   const ax = Math.abs(x);
   let d = ellipsoid(x, y, z, 0, 0.06, -0.015, 0.302, 0.365, 0.345);
   d = smin(d, ellipsoid(x, y, z, 0, -0.155, 0.08, 0.258, 0.205, 0.215), 0.12); // jaw
@@ -25,24 +25,10 @@ const skullSdf = (x, y, z) => {
   d = smax(d, -sphere(ax, y, z, 0.118, 0.045, 0.385, 0.075), 0.07); // eye sockets
   d = smin(d, capsule(x, y, z, 0, 0.07, 0.3, 0, -0.045, 0.372, 0.022, 0.044), 0.05); // nose
   d = smin(d, sphere(ax, y, z, 0.034, -0.056, 0.345, 0.027), 0.03); // nostrils
+  d = smin(d, capsule(x, y, z, -0.028, -0.196, 0.305, 0.028, -0.196, 0.305, 0.02), 0.035); // lower lip
   let ear = ellipsoid(ax, y, z, 0.322, -0.03, -0.02, 0.042, 0.095, 0.064);
   ear = smax(ear, -sphere(ax, y, z, 0.387, -0.02, 0.005, 0.042), 0.03);
   return smin(d, ear, 0.03);
-};
-
-// The mouth, seen from the front: negative between the lips
-const SMILE = { half: 0.098, top: -0.152, open: 0.05, curl: 0.022 };
-const mouth = (x, y) => {
-  const t = x / SMILE.half, up = SMILE.top + SMILE.curl * t * t, down = up - SMILE.open * (1 - t * t);
-  return smax(smax(y - up, down - y, 0.008), (Math.abs(x) - SMILE.half) * 0.8, 0.008);
-};
-const headSdf = (x, y, z) => {
-  let d = skullSdf(x, y, z);
-  if (z < 0.1 || Math.abs(d) > 0.12 || y > -0.05 || y < -0.32) return d;
-  const m = mouth(x, y), skin = d;
-  // The upper lip, thinning out towards the corners; the lower one is laid on
-  d -= 0.01 * Math.exp(-(((m - 0.01) / 0.024) ** 2)) * clamp(1.15 - (x / SMILE.half) ** 2) * clamp((y - SMILE.top + 0.012) / 0.02);
-  return smax(d, -smax(m, -0.055 - skin, 0.01), 0.022);
 };
 
 // Short, dark undercoat hugging the skull; the locks sit on top of it.
@@ -164,21 +150,19 @@ const SKIN = clay(LOOK.skin);
 function buildHead() {
   const skin = new THREE.Color(LOOK.skin), blush = new THREE.Color(LOOK.blush);
   const ratio = new THREE.Color(blush.r / skin.r, blush.g / skin.g, blush.b / skin.b);
-  const inverse = new THREE.Color(1 / skin.r, 1 / skin.g, 1 / skin.b), lips = new THREE.Color(LOOK.lips).multiply(inverse);
+  const inverse = new THREE.Color(1 / skin.r, 1 / skin.g, 1 / skin.b), pink = new THREE.Color(LOOK.lips).multiply(inverse);
   const head = group(
     mesh(sculpt(headSdf, [-0.4, -0.42, -0.4], [0.4, 0.46, 0.46], 0.0072, (x, y, z, c) => {
       const cheek = Math.hypot((Math.abs(x) - 0.19) / 0.1, (y + 0.1) / 0.075);
       const nose = Math.hypot(x / 0.07, (y + 0.05) / 0.06);
       const ear = clamp((Math.abs(x) - 0.32) / 0.03);
-      const m = y < -0.05 && z > 0.1 ? mouth(x, y) : 1;
-      if (m < 0.002 && skullSdf(x, y, z) < -0.026) return void c.set("#7a3034").multiply(inverse);
-      c.lerp(lips, 0.6 * clamp((0.04 - m) / 0.03) * clamp(1.3 - (x / SMILE.half) ** 2));
+      c.lerp(pink, 0.55 * clamp(1.5 - Math.hypot(x / 0.045, (y + 0.194) / 0.016)));
       c.lerp(ratio, clamp(z > 0 ? 0.42 * clamp(1.2 - Math.min(cheek, nose)) : 0) + ear * 0.45);
     }), SKIN),
     buildHair());
 
   const onFace = (x, y, lift = 0) => {
-    const p = touch(skullSdf, V(x, y, 0.8), V(0, 0, -1));
+    const p = touch(headSdf, V(x, y, 0.8), V(0, 0, -1));
     p.z += lift;
     return p;
   };
@@ -209,16 +193,9 @@ function buildHead() {
     head.add(stroke([[0.06, 0.133], [0.09, 0.14], [0.122, 0.142], [0.154, 0.134], [0.182, 0.116]].map(([x, y]) => onFace(s * x, y, 0.001)),
       [0.013, 0.0165, 0.0165, 0.013, 0.008], LOOK.brow));
 
-  const along = [-0.92, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 0.92];
-  head.add(stroke(along.map((t) => onFace(t * SMILE.half, SMILE.top + SMILE.curl * t * t - SMILE.open * (1 - t * t) - 0.005, -0.001)),
-    along.map((t) => 0.008 + 0.005 * (1 - t * t)), LOOK.lips));
-
-  // One smooth row of teeth, following the curve of the mouth
-  const teeth = (x, y, z) => {
-    const d = skullSdf(x, y, z), t = x / SMILE.half, edge = SMILE.top + SMILE.curl * t * t - 0.027 * (1 - t * t * 0.5);
-    return smax(smax(Math.abs(d + 0.022) - 0.01, edge - y, 0.012), mouth(x, y) - 0.012, 0.006);
-  };
-  head.add(mesh(sculpt(teeth, [-0.12, -0.23, 0.18], [0.12, -0.09, 0.36], 0.0042), clay("#fff8ee")));
+  // Mouth closed, corners just turned up
+  const lips = [-1, -0.7, -0.35, 0, 0.35, 0.7, 1].map((t) => onFace(t * 0.064, -0.174 + 0.011 * t * t, -0.001));
+  head.add(tube(lips, 0.0055, LOOK.mouth), ...[lips[0], lips.at(-1)].map((p) => ball(0.0055, LOOK.mouth, ...p)));
   return { head, eyes };
 }
 
