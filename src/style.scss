@@ -13,6 +13,8 @@ canvas {
   inset: 0;
   width: 100%;
   height: 100lvh;
+  touch-action: pan-y pinch-zoom; // up and down scrolls, sideways turns the camera
+  user-select: none;
   opacity: 0;
   transition: opacity 1.2s;
 }

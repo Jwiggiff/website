@@ -6,7 +6,7 @@ import { sculpt, sphere, ellipsoid, capsule, torus, smin, smax, touch } from "./
 import { ball, box, clamp, cyl, damp, group, matte, mesh, paint, random, tube } from "./kit.js";
 
 const LOOK = {
-  skin: "#efbd9b", blush: "#e58d76", hair: "#3d241b", hairLight: "#553424", iris: "#6f8ea3",
+  skin: "#efbd9b", blush: "#e58d76", hair: "#3d241b", hairLight: "#4d2f22", iris: "#6f8ea3",
   tee: "#2e2d37", jeans: "#292c3a", shoes: "#24262f",
 };
 
@@ -35,34 +35,51 @@ const scalpSdf = (x, y, z) => {
   return smax(d, -0.27 - y - z * 0.1, 0.04); // nape
 };
 
-// The hair is one smooth mass, laid out as a few big waves. Each wave is a run
-// of points given as [turn, drop, lift]: turn is degrees round from the back of
-// the head (+ to his right), drop is degrees down from the crown.
-function wave(points, fat) {
-  const at = ([turn, drop, lift]) => {
-    const a = (turn * Math.PI) / 180, d = (drop * Math.PI) / 180;
-    return V(Math.sin(d) * Math.sin(a) * 0.338 * lift, 0.06 + Math.cos(d) * 0.4 * lift, -0.022 - Math.sin(d) * Math.cos(a) * 0.368 * lift);
-  };
-  const N = 9, line = new THREE.CatmullRomCurve3(points.map(at)).getPoints(N), box = new THREE.Sphere().setFromPoints(line);
-  const size = line.map((_, i) => fat * (0.1 + 0.9 * Math.sin(Math.PI * (0.25 + (i / N) * 0.75)) ** 0.6));
-  return { line, size, mid: box.center, reach: box.radius + fat };
+// The hair is one smooth mass of long strands, all combed the same way: up off
+// the forehead, back over the top, and in towards the nape.
+const RAD = Math.PI / 180;
+// A point over the top of the head: `side` degrees across (+ to his left), and
+// `along` degrees from straight ahead (0), over the top (90), to the back (180).
+const over = (side, along, lift) => {
+  const c = Math.cos(side * RAD) * lift;
+  return V(Math.sin(side * RAD) * 0.338 * lift, 0.06 + c * Math.sin(along * RAD) * 0.4, -0.022 + c * Math.cos(along * RAD) * 0.368);
+};
+// A point round the side of the head: `turn` degrees from the back, `drop` from the crown.
+const round = (turn, drop, lift) => {
+  const r = Math.sin(drop * RAD) * lift;
+  return V(r * Math.sin(turn * RAD) * 0.338, 0.06 + Math.cos(drop * RAD) * 0.4 * lift, -0.022 - r * Math.cos(turn * RAD) * 0.368);
+};
+
+function strand(points, fat, root = 0.42) {
+  const N = 12, line = new THREE.CatmullRomCurve3(points).getPoints(N), ball = new THREE.Sphere().setFromPoints(line);
+  const size = line.map((_, i) => {
+    const t = i / N;
+    return fat * Math.min(root + t * 2.2, 1) * (0.1 + 0.9 * Math.sqrt(clamp((1 - t) / 0.42)));
+  });
+  return { line, size, mid: ball.center, reach: ball.radius + fat, gap: fat + Math.max(...line.slice(1).map((p, i) => p.distanceTo(line[i]))) / 2 };
 }
 
 function buildHair() {
   const rnd = random(5), waves = [];
-  const swing = (turn, from, to, sway, fat, lift) => waves.push(wave([0, 1, 2, 3, 4, 5].map((i) => {
-    const t = i / 5, body = Math.sin(t * 6.4 - 0.5); // swells out and in as it winds
-    return [turn + sway * Math.sin(t * 6 - 0.4), from + (to - from) * t, lift + body * 0.035 + (i === 5 ? 0.17 : 0) - (i ? 0 : 0.05)];
+  // Rises at the hairline, rolls back, then settles against the head
+  const height = (along) => 1 + 0.17 * Math.sin(clamp((along - 28) / 150) * Math.PI) ** 0.7;
+  const back = (side, from, to, fat, lift, flick) => waves.push(strand([0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const t = i / 6, along = from + (to - from) * t;
+    // They all wind together, and draw in towards the nape
+    const sway = Math.sin(along * 0.05 + side * 0.012) * 8.5, roll = Math.sin(along * 0.075 + side * 0.03) * 0.028;
+    return over(side * (1 - 0.35 * clamp((along - 130) / 100)) + sway, along, height(along) + roll + lift + (i === 6 ? flick : 0) - (i ? 0 : 0.13)); // rooted under the hairline
   }), fat));
-  // Underneath: down to the nape, and short over the ears
-  for (const [turn, to] of [[-86, 80], [-62, 108], [-37, 124], [-13, 134], [12, 128], [37, 130], [62, 106], [86, 80]])
-    swing(turn, 50, to, 13 + rnd() * 6, 0.096, 1.02);
-  // Over that, falling away from the crown
-  for (let i = 0; i < 8; i++) swing(-108 + i * 31, 8, 74 + (i % 2) * 16 + rnd() * 8, 23 + rnd() * 8, 0.1, 1.09);
-  // The front, swept up off the forehead and over to his right
-  for (const [turn, drop, fat] of [[-128, 52, 0.085], [-158, 46, 0.1], [172, 45, 0.1], [142, 50, 0.088]])
-    waves.push(wave([[turn - 22, drop - 6, 1.02], [turn - 8, drop - 4, 1.14], [turn + 8, drop - 8, 1.18], [turn + 24, drop + 1, 1.12], [turn + 30, drop + 12, 1.1]], fat));
-  for (const turn of [-140, 180, 140]) swing(turn, 6, 40, 16, 0.095, 1.12);
+  for (const [side, from, to] of [[-54, 50, 212], [-35, 41, 230], [-15, 36, 238], [6, 38, 233], [26, 37, 236], [46, 46, 216]])
+    back(side, from, to, 0.088, -0.03, 0.2);
+  // A looser layer on top, stopping at different lengths
+  for (const [side, from, to] of [[-44, 56, 168], [-24, 40, 205], [-4, 44, 178], [17, 39, 212], [37, 52, 184]])
+    back(side, from, to, 0.074, 0.065, 0.13);
+  // Sides: from the temple, over the ear and tucked in behind it
+  for (const s of [-1, 1]) {
+    waves.push(strand([round(s * 128, 60, 1), round(s * 108, 58, 1.05), round(s * 82, 66, 1.07), round(s * 60, 84, 1.06), round(s * 46, 106, 1.03), round(s * 40, 124, 1.24)], 0.072));
+    waves.push(strand([round(s * 122, 68, 0.98), round(s * 102, 68, 1.01), round(s * 80, 74, 1.03), round(s * 64, 92, 1.02), round(s * 56, 116, 1.04)], 0.056));
+    waves.push(strand([round(s * 90, 50, 1.02), round(s * 64, 62, 1.06), round(s * 42, 84, 1.05), round(s * 28, 108, 1.03), round(s * 20, 128, 1.24)], 0.082));
+  }
 
   // Anything further off than `near` can't matter, so don't measure it properly
   const one = (w, x, y, z, near) => {
@@ -71,6 +88,8 @@ function buildHair() {
     let d = 1;
     for (let i = 1; i < w.line.length; i++) {
       const p = w.line[i - 1], q = w.line[i];
+      const ex = x - (p.x + q.x) / 2, ey = y - (p.y + q.y) / 2, ez = z - (p.z + q.z) / 2, far = w.gap + near;
+      if (ex * ex + ey * ey + ez * ez > far * far) continue;
       d = Math.min(d, capsule(x, y, z, p.x, p.y, p.z, q.x, q.y, q.z, w.size[i - 1], w.size[i]));
     }
     return d;
@@ -79,6 +98,7 @@ function buildHair() {
   const hairSdf = (x, y, z) => {
     let d = scalpSdf(x, y, z);
     if (d < -0.06) return d; // deep inside
+    if (d > 0.34) return d - 0.3; // well outside
     for (const w of waves) d = smin(d, one(w, x, y, z, Math.min(d, 0.04) + 0.014), 0.014);
     return d;
   };

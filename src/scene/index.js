@@ -13,6 +13,7 @@ const FOV = 30;
 // then, with his head behind the camera and hidden, settle back into them.
 const SHOULDER = 0.46, SEATED = 0.88; // how far through each part ends
 const EYE = [0, 1.8, 0.56], WIDE = [1.5, 2.3, 1.5], ROUND = [0.95, 1.86, 0.26], SETTLE = [0, 0.02, 0.38], AHEAD = [0, 1.52, -0.6];
+const MIDDLE = [0, 1.25, -0.1], WIDEST = 3.7; // what dragging orbits, and from how far to clear the desk
 const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his head while it's there
 
 // First part: the camera orbits `target` from azimuth `az` (0 is straight
@@ -54,6 +55,12 @@ export async function createScene(canvas) {
   const eye = new THREE.Vector3(), skull = new THREE.Vector3(), wide = new THREE.Vector3(...WIDE), round = new THREE.Vector3(...ROUND), ahead = new THREE.Vector3(...AHEAD), settle = new THREE.Vector3(...SETTLE), seat = new THREE.Vector3(...EYE);
   const smooth = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
   const back = new THREE.Vector3(0.06, 0.08, -0.08); // shifts to see the cube
+  // Wherever he leans, stay out of his head
+  const dodge = (clear) => {
+    josh.ride(skull.fromArray(HEAD));
+    const gap = camera.position.distanceTo(skull);
+    if (gap < clear) camera.position.sub(skull).multiplyScalar(clear / gap).add(skull);
+  };
   const place = (t) => {
     orbit(clamp(t / SHOULDER));
     const s = smooth((t - SHOULDER) / (SEATED - SHOULDER)), settled = smooth((t - SEATED) / (1 - SEATED));
@@ -72,13 +79,11 @@ export async function createScene(canvas) {
       const look = smooth(cube.act.look) * s;
       target.lerp(cube.cube.position, look * 0.88);
       camera.position.addScaledVector(back, look);
-      // Wherever he leans, stay out of his head
-      josh.ride(skull.fromArray(HEAD));
-      const gap = camera.position.distanceTo(skull), clear = CLEAR * (1 - settled);
-      if (gap < clear) camera.position.sub(skull).multiplyScalar(clear / gap).add(skull);
+      dodge(CLEAR * (1 - settled));
       fov = lerp(fov, tall ? 74 : 54, look);
       camera.lookAt(target);
     }
+    wander(smooth((s - 0.45) / 0.4));
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -93,6 +98,62 @@ export async function createScene(canvas) {
     camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist).add(target);
     camera.lookAt(target);
   };
+
+  /* ---------- Dragging ---------- */
+  // How far the camera has been dragged off the scroll path, in radians, and
+  // where it's heading. It orbits the desk; from his seat it looks around instead.
+  const drag = { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0, seated: 0, el: 0, from: null, moved: false };
+  const middle = new THREE.Vector3(...MIDDLE), arm = new THREE.Vector3(), polar = new THREE.Spherical(), UP = new THREE.Vector3(0, 1, 0);
+  const wander = (seated) => {
+    drag.seated = seated;
+    polar.setFromVector3(arm.subVectors(camera.position, middle));
+    drag.el = Math.PI / 2 - polar.phi;
+    if (!drag.yaw && !drag.pitch) return;
+    const orbiting = 1 - seated, off = smooth(Math.hypot(drag.yaw, drag.pitch) / 0.7) * orbiting;
+    if (orbiting) {
+      polar.theta += drag.yaw * orbiting;
+      polar.phi = Math.min(1.52, Math.max(0.12, polar.phi - drag.pitch * orbiting));
+      polar.radius = lerp(polar.radius, Math.max(polar.radius, WIDEST), off);
+      camera.position.setFromSpherical(polar).add(middle);
+      target.sub(middle).applyAxisAngle(UP, drag.yaw * orbiting).multiplyScalar(1 - off).add(middle);
+      dodge(CLEAR * orbiting);
+      camera.lookAt(target);
+    }
+    camera.rotateOnWorldAxis(UP, -drag.yaw * seated);
+    camera.rotateX(drag.pitch * seated);
+  };
+  const onDown = (e) => {
+    drag.moved = false;
+    if (e.isPrimary && e.button === 0) drag.from = [e.clientX, e.clientY];
+  };
+  const onDrag = (e) => {
+    if (!drag.from || !e.isPrimary) return;
+    const dx = e.clientX - drag.from[0], dy = e.clientY - drag.from[1];
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 6) return; // still a tap
+      drag.moved = true;
+      canvas.setPointerCapture(e.pointerId);
+      document.body.style.cursor = "grabbing";
+    }
+    drag.from = [e.clientX, e.clientY];
+    const k = 5 / Math.max(canvas.clientWidth, 600), hold = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    drag.toYaw -= dx * k;
+    drag.toPitch += dy * k;
+    if (drag.seated > 0.5) {
+      drag.toYaw = hold(drag.toYaw, -1.7, 1.7);
+      drag.toPitch = hold(drag.toPitch, -0.55, 0.5);
+    } else drag.toPitch = hold(drag.toPitch, 0.06 - drag.el, 1.44 - drag.el);
+  };
+  const onUp = () => {
+    drag.from = null;
+    if (drag.moved) document.body.style.cursor = "";
+  };
+  // Hand the camera back to the scroll path, the short way round
+  const release = () => {
+    drag.yaw -= Math.round(drag.yaw / (Math.PI * 2)) * Math.PI * 2;
+    drag.toYaw = drag.toPitch = 0;
+  };
+
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setPixelRatio(ratio);
@@ -148,27 +209,37 @@ export async function createScene(canvas) {
     o.stop(t + 0.035);
   };
   const onClick = (e) => {
+    if (drag.moved) return;
     const { duck, object } = under(e);
     if (duck) {
       duck.hop();
       squeak(1.15 / duck.root.scale.x);
     } else if (object) {
       audio ??= new AudioContext();
+      if (drag.seated > 0.5) release(); // so he looks at it
       cube.play();
     }
   };
   const onMove = (e) => {
-    if (e.pointerType === "touch") return;
-    document.body.style.cursor = under(e).object ? "pointer" : "";
+    if (e.pointerType === "touch" || drag.from) return;
+    document.body.style.cursor = under(e).object ? "pointer" : "grab";
   };
 
   /* ---------- Loop ---------- */
   const started = performance.now();
-  let time = 0, previous = started, raf = 0, slow = 0, u = readScroll();
+  let time = 0, previous = started, raf = 0, slow = 0, u = readScroll(), scrolled = u;
   const step = (dt) => {
     // Reduced motion keeps the scroll-driven camera but stills everything else.
     if (!calm) time += dt;
     u = calm ? readScroll() : damp(u, readScroll(), 7, dt);
+    if (Math.abs(readScroll() - scrolled) > 0.004) {
+      scrolled = readScroll();
+      if (drag.toYaw || drag.toPitch) release();
+    }
+    for (const [is, to] of [["yaw", "toYaw"], ["pitch", "toPitch"]]) {
+      drag[is] = damp(drag[is], drag[to], drag.from ? 18 : 6, dt);
+      if (Math.abs(drag[is] - drag[to]) < 1e-4) drag[is] = drag[to];
+    }
     cube.update(dt);
     desk.update(time, dt, josh.update(time, dt, cube.act));
     place(u);
@@ -194,17 +265,25 @@ export async function createScene(canvas) {
 
   addEventListener("resize", resize);
   addEventListener("click", onClick);
+  canvas.addEventListener("pointerdown", onDown);
+  addEventListener("pointermove", onDrag, { passive: true });
+  addEventListener("pointerup", onUp);
+  addEventListener("pointercancel", onUp);
   addEventListener("pointermove", onMove, { passive: true });
   resize();
   step(0);
   raf = requestAnimationFrame(loop);
   // For poking at the scene from the console while developing
-  if (import.meta.env.DEV) window.desk = { cube, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
+  if (import.meta.env.DEV) window.desk = { cube, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return () => {
     cancelAnimationFrame(raf);
     removeEventListener("resize", resize);
     removeEventListener("click", onClick);
+    canvas.removeEventListener("pointerdown", onDown);
+    removeEventListener("pointermove", onDrag);
+    removeEventListener("pointerup", onUp);
+    removeEventListener("pointercancel", onUp);
     removeEventListener("pointermove", onMove);
     renderer.dispose();
   };
