@@ -21,11 +21,10 @@ const headSdf = (x, y, z) => {
   d = smin(d, ellipsoid(x, y, z, 0, -0.155, 0.08, 0.258, 0.205, 0.215), 0.12); // jaw
   d = smin(d, capsule(x, y, z, -0.05, -0.29, 0.185, 0.05, -0.29, 0.185, 0.08), 0.08); // chin
   d = smin(d, sphere(ax, y, z, 0.142, -0.08, 0.195, 0.108), 0.1); // cheeks
-  d = smin(d, ellipsoid(x, y, z, 0, -0.165, 0.24, 0.12, 0.085, 0.085), 0.06); // round the mouth
+  d = smin(d, ellipsoid(x, y, z, 0, -0.17, 0.2, 0.15, 0.13, 0.092), 0.12); // round the mouth
   d = smax(d, -sphere(ax, y, z, 0.118, 0.045, 0.385, 0.075), 0.07); // eye sockets
   d = smin(d, capsule(x, y, z, 0, 0.07, 0.3, 0, -0.045, 0.372, 0.022, 0.044), 0.05); // nose
   d = smin(d, sphere(ax, y, z, 0.034, -0.056, 0.345, 0.027), 0.03); // nostrils
-  d = smin(d, capsule(x, y, z, -0.028, -0.196, 0.305, 0.028, -0.196, 0.305, 0.02), 0.035); // lower lip
   let ear = ellipsoid(ax, y, z, 0.322, -0.03, -0.02, 0.042, 0.095, 0.064);
   ear = smax(ear, -sphere(ax, y, z, 0.387, -0.02, 0.005, 0.042), 0.03);
   return smin(d, ear, 0.03);
@@ -156,7 +155,7 @@ function buildHead() {
       const cheek = Math.hypot((Math.abs(x) - 0.19) / 0.1, (y + 0.1) / 0.075);
       const nose = Math.hypot(x / 0.07, (y + 0.05) / 0.06);
       const ear = clamp((Math.abs(x) - 0.32) / 0.03);
-      c.lerp(pink, 0.55 * clamp(1.5 - Math.hypot(x / 0.045, (y + 0.194) / 0.016)));
+      c.lerp(pink, 0.3 * clamp(1.5 - Math.hypot(x / 0.045, (y + 0.194) / 0.016)));
       c.lerp(ratio, clamp(z > 0 ? 0.42 * clamp(1.2 - Math.min(cheek, nose)) : 0) + ear * 0.45);
     }), SKIN),
     buildHair());
