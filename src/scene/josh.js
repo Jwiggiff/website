@@ -6,7 +6,7 @@ import { sculpt, sphere, ellipsoid, capsule, torus, smin, smax, touch } from "./
 import { ball, box, clamp, cyl, damp, group, matte, mesh, paint, random, tube } from "./kit.js";
 
 const LOOK = {
-  skin: "#efbd9b", blush: "#e58d76", hair: "#3d241b", hairLight: "#4d2f22", iris: "#6f8ea3",
+  skin: "#efbd9b", blush: "#e58d76", brow: "#33211b", hair: "#3c2720", lips: "#dc9a85", iris: "#75897f",
   tee: "#2e2d37", jeans: "#292c3a", shoes: "#24262f",
 };
 
@@ -17,11 +17,13 @@ const UPPER = 0.36, FORE = 0.4, HEAD = V(0, 1.665, 0.03), HEAD_SCALE = 0.74;
 
 const headSdf = (x, y, z) => {
   const ax = Math.abs(x);
-  let d = ellipsoid(x, y, z, 0, 0.05, -0.01, 0.31, 0.365, 0.345);
-  d = smin(d, ellipsoid(x, y, z, 0, -0.2, 0.09, 0.2, 0.17, 0.19), 0.16); // jaw
-  d = smin(d, sphere(ax, y, z, 0.16, -0.1, 0.17, 0.135), 0.1); // cheeks
-  d = smin(d, capsule(x, y, z, 0, 0.03, 0.32, 0, -0.04, 0.37, 0.026, 0.044), 0.05); // nose
-  let ear = ellipsoid(ax, y, z, 0.33, -0.03, -0.02, 0.04, 0.09, 0.062);
+  let d = ellipsoid(x, y, z, 0, 0.06, -0.015, 0.302, 0.365, 0.345);
+  d = smin(d, ellipsoid(x, y, z, 0, -0.16, 0.075, 0.25, 0.205, 0.21), 0.1); // jaw
+  d = smin(d, capsule(x, y, z, -0.062, -0.29, 0.18, 0.062, -0.29, 0.18, 0.082), 0.08); // chin
+  d = smin(d, sphere(ax, y, z, 0.15, -0.075, 0.185, 0.115), 0.08); // cheeks
+  d = smin(d, capsule(x, y, z, 0, 0.085, 0.305, 0, -0.055, 0.385, 0.026, 0.042), 0.035); // nose
+  d = smin(d, sphere(ax, y, z, 0.036, -0.066, 0.352, 0.03), 0.022); // nostrils
+  let ear = ellipsoid(ax, y, z, 0.322, -0.03, -0.02, 0.042, 0.095, 0.064);
   ear = smax(ear, -sphere(ax, y, z, 0.387, -0.02, 0.005, 0.042), 0.03);
   return smin(d, ear, 0.03);
 };
@@ -29,91 +31,76 @@ const headSdf = (x, y, z) => {
 // Short, dark undercoat hugging the skull; the locks sit on top of it.
 const scalpSdf = (x, y, z) => {
   let d = ellipsoid(x, y, z, 0, 0.06, -0.022, 0.338, 0.4, 0.368);
-  const side = clamp((Math.abs(x) - 0.2) / 0.1);
-  d = smax(d, -smax(0.05 - z, y - 0.3 + side * 0.1, 0.03), 0.03); // face
+  d = smax(d, -smax(0.05 - z, y - 0.315 + x * x * 1.7, 0.03), 0.03); // face, under a rounded hairline
   d = smax(d, -smax(smax(0.215 - Math.abs(x), y - 0.07, 0.04), -0.13 - z, 0.04), 0.03); // ears
   return smax(d, -0.27 - y - z * 0.1, 0.04); // nape
 };
 
-// The hair is one smooth mass of long strands, all combed the same way: up off
-// the forehead, back over the top, and in towards the nape.
+// Hair is sculpted the way statues do it: soft, overlapping clumps following
+// the head from front to back, each with one swirl cut into it.
 const RAD = Math.PI / 180;
-// A point over the top of the head: `side` degrees across (+ to his left), and
-// `along` degrees from straight ahead (0), over the top (90), to the back (180).
+// A point over the head: `side` degrees across (+ to his left), and `along`
+// degrees from straight ahead (0), over the top (90), to the back (180).
 const over = (side, along, lift) => {
   const c = Math.cos(side * RAD) * lift;
-  return V(Math.sin(side * RAD) * 0.338 * lift, 0.06 + c * Math.sin(along * RAD) * 0.4, -0.022 + c * Math.cos(along * RAD) * 0.368);
+  return V(Math.sin(side * RAD) * 0.33 * lift, 0.06 + c * Math.sin(along * RAD) * 0.385, -0.022 + c * Math.cos(along * RAD) * 0.36);
 };
-// A point round the side of the head: `turn` degrees from the back, `drop` from the crown.
-const round = (turn, drop, lift) => {
-  const r = Math.sin(drop * RAD) * lift;
-  return V(r * Math.sin(turn * RAD) * 0.338, 0.06 + Math.cos(drop * RAD) * 0.4 * lift, -0.022 - r * Math.cos(turn * RAD) * 0.368);
-};
-
-function strand(points, fat, root = 0.42) {
-  const N = 12, line = new THREE.CatmullRomCurve3(points).getPoints(N), ball = new THREE.Sphere().setFromPoints(line);
-  const size = line.map((_, i) => {
-    const t = i / N;
-    return fat * Math.min(root + t * 2.2, 1) * (0.1 + 0.9 * Math.sqrt(clamp((1 - t) / 0.42)));
-  });
-  return { line, size, mid: ball.center, reach: ball.radius + fat, gap: fat + Math.max(...line.slice(1).map((p, i) => p.distanceTo(line[i]))) / 2 };
-}
+const bump = (v, at, wide) => Math.exp(-(((v - at) / wide) ** 2));
 
 function buildHair() {
-  const rnd = random(5), waves = [];
-  // Rises at the hairline, rolls back, then settles against the head
-  const height = (along) => 1 + 0.17 * Math.sin(clamp((along - 28) / 150) * Math.PI) ** 0.7;
-  const back = (side, from, to, fat, lift, flick) => waves.push(strand([0, 1, 2, 3, 4, 5, 6].map((i) => {
-    const t = i / 6, along = from + (to - from) * t;
-    // They all wind together, and draw in towards the nape
-    const sway = Math.sin(along * 0.05 + side * 0.012) * 8.5, roll = Math.sin(along * 0.075 + side * 0.03) * 0.028;
-    return over(side * (1 - 0.35 * clamp((along - 130) / 100)) + sway, along, height(along) + roll + lift + (i === 6 ? flick : 0) - (i ? 0 : 0.13)); // rooted under the hairline
-  }), fat));
-  for (const [side, from, to] of [[-54, 50, 212], [-35, 41, 230], [-15, 36, 238], [6, 38, 233], [26, 37, 236], [46, 46, 216]])
-    back(side, from, to, 0.088, -0.03, 0.2);
-  // A looser layer on top, stopping at different lengths
-  for (const [side, from, to] of [[-44, 56, 168], [-24, 40, 205], [-4, 44, 178], [17, 39, 212], [37, 52, 184]])
-    back(side, from, to, 0.074, 0.065, 0.13);
-  // Sides: from the temple, over the ear and tucked in behind it
-  for (const s of [-1, 1]) {
-    waves.push(strand([round(s * 128, 60, 1), round(s * 108, 58, 1.05), round(s * 82, 66, 1.07), round(s * 60, 84, 1.06), round(s * 46, 106, 1.03), round(s * 40, 124, 1.24)], 0.072));
-    waves.push(strand([round(s * 122, 68, 0.98), round(s * 102, 68, 1.01), round(s * 80, 74, 1.03), round(s * 64, 92, 1.02), round(s * 56, 116, 1.04)], 0.056));
-    waves.push(strand([round(s * 90, 50, 1.02), round(s * 64, 62, 1.06), round(s * 42, 84, 1.05), round(s * 28, 108, 1.03), round(s * 20, 128, 1.24)], 0.082));
+  const size = 0.105, cut = 0.019, puff = 1, turns = 4.8;
+  const rnd = random(11), curls = [];
+  // Fullest on top at the front, out at the temples, and round the back
+  const volume = (side, along) => 1 + puff * (0.1 * bump(along, 75, 45) * bump(side, 0, 50) + 0.15 * bump(Math.abs(side), 50, 17) * bump(along, 95, 45) + 0.06 * bump(along, 160, 50));
+  const add = (side, along, r, long = 1.3) => {
+    const lift = volume(side, along) - r * 0.95 + 0.05, c = over(side, along, lift);
+    const flow = over(side * 0.97, along + 4, lift).sub(c).normalize();
+    const out = c.clone().sub(V(0, 0.06, -0.022)).normalize();
+    const across = V().crossVectors(out, flow).normalize();
+    flow.crossVectors(across, out);
+    curls.push({ c, flow, across, out, r, long, way: rnd() > 0.5 ? 1 : -1, phase: rnd() * 6.3, reach: r * long + 0.03 });
+  };
+  const rows = Math.round(1.75 / (size * 1.45));
+  for (let j = 0; j <= rows; j++) {
+    const row = j / rows, half = 64 - 25 * clamp((row - 0.62) / 0.35);
+    const n = Math.max(2, Math.round((half * RAD * 0.66) / (size * 1.4)));
+    for (let i = 0; i <= n; i++) {
+      const side = ((i + (j & 1 ? 0.5 : 0)) / n) * 2 * half - half;
+      if (side > half) continue;
+      // The front row sits back from the hairline, more so towards the temples
+      const front = 64 + 24 * clamp((Math.abs(side) - 14) / 40), along = front + (228 - front) * row;
+      add(side + (rnd() - 0.5) * 5, along + (rnd() - 0.5) * 7, size * (0.85 + rnd() * 0.3) * (j ? 1 : 0.85), 1.2 + rnd() * 0.35);
+    }
   }
 
-  // Anything further off than `near` can't matter, so don't measure it properly
-  const one = (w, x, y, z, near) => {
-    const dx = x - w.mid.x, dy = y - w.mid.y, dz = z - w.mid.z, r = w.reach + near;
-    if (r <= 0 || dx * dx + dy * dy + dz * dz > r * r) return 9;
-    let d = 1;
-    for (let i = 1; i < w.line.length; i++) {
-      const p = w.line[i - 1], q = w.line[i];
-      const ex = x - (p.x + q.x) / 2, ey = y - (p.y + q.y) / 2, ez = z - (p.z + q.z) / 2, far = w.gap + near;
-      if (ex * ex + ey * ey + ez * ez > far * far) continue;
-      d = Math.min(d, capsule(x, y, z, p.x, p.y, p.z, q.x, q.y, q.z, w.size[i - 1], w.size[i]));
-    }
-    return d;
+  const one = (k, x, y, z, near) => {
+    const dx = x - k.c.x, dy = y - k.c.y, dz = z - k.c.z, far = k.reach + near;
+    if (dx * dx + dy * dy + dz * dz > far * far) return 9;
+    const u = (dx * k.flow.x + dy * k.flow.y + dz * k.flow.z) / k.long, v = dx * k.across.x + dy * k.across.y + dz * k.across.z, w = dx * k.out.x + dy * k.out.y + dz * k.out.z;
+    const r = Math.sqrt(u * u + v * v), d = Math.sqrt(r * r + w * w * 1.1) - k.r;
+    if (d > near + cut) return d - cut; // too far off for the swirl to matter
+    return d + cut * Math.sin(Math.atan2(v, u) * k.way + (r / k.r) * turns + k.phase) * clamp(r / k.r / 0.35);
   };
-  // Creases between waves stay soft but readable
   const hairSdf = (x, y, z) => {
     let d = scalpSdf(x, y, z);
     if (d < -0.06) return d; // deep inside
     if (d > 0.34) return d - 0.3; // well outside
-    for (const w of waves) d = smin(d, one(w, x, y, z, Math.min(d, 0.04) + 0.014), 0.014);
+    d = smin(d, capsule(Math.abs(x), y, z, 0.29, 0.17, 0.075, 0.297, 0.0, 0.088, 0.03, 0.017), 0.02); // sideburns
+    for (const k of curls) d = smin(d, one(k, x, y, z, Math.min(d, 0.04) + 0.012), 0.012);
     return d;
   };
-  // Each wave a slightly different brown, darker where it tucks under the next
-  const tones = waves.map(() => 0.82 + rnd() * 0.3);
-  return mesh(sculpt(hairSdf, [-0.6, -0.46, -0.64], [0.6, 0.7, 0.62], 0.0135, (x, y, z, c) => {
-    let first = 9, second = 9, tone = 0.7;
-    waves.forEach((w, i) => {
-      const d = one(w, x, y, z, 0.05);
+  // Darker down in the creases
+  const tones = curls.map(() => 0.88 + rnd() * 0.3);
+  return mesh(sculpt(hairSdf, [-0.6, -0.46, -0.64], [0.6, 0.7, 0.6], 0.0095, (x, y, z, c) => {
+    let first = 9, second = 9, tone = 0.75;
+    curls.forEach((k, i) => {
+      const d = one(k, x, y, z, 0.05);
       if (d < first) (second = first), (first = d), (tone = tones[i]);
       else if (d < second) second = d;
     });
-    if (first > 0.03) tone = 0.7;
-    c.multiplyScalar(tone * (0.62 + 0.38 * clamp((second - first) / 0.035)));
-  }), clay(LOOK.hairLight));
+    if (first > 0.03) tone = 0.75;
+    c.multiplyScalar(tone * (0.6 + 0.4 * clamp((second - first) / 0.03)));
+  }), clay(LOOK.hair));
 }
 
 const neckSdf = (x, y, z) => capsule(x, y, z, 0, 1.2, -0.02, 0, 1.56, 0.02, 0.112, 0.108);
@@ -156,8 +143,8 @@ function buildHead() {
   const skin = new THREE.Color(LOOK.skin), blush = new THREE.Color(LOOK.blush);
   const ratio = new THREE.Color(blush.r / skin.r, blush.g / skin.g, blush.b / skin.b);
   const head = group(
-    mesh(sculpt(headSdf, [-0.44, -0.42, -0.4], [0.44, 0.46, 0.46], 0.0155, (x, y, z, c) => {
-      const cheek = Math.hypot((Math.abs(x) - 0.19) / 0.1, (y + 0.09) / 0.08);
+    mesh(sculpt(headSdf, [-0.44, -0.47, -0.4], [0.44, 0.46, 0.48], 0.0135, (x, y, z, c) => {
+      const cheek = Math.hypot((Math.abs(x) - 0.19) / 0.1, (y + 0.1) / 0.075);
       const nose = Math.hypot(x / 0.07, (y + 0.05) / 0.06);
       const ear = clamp((Math.abs(x) - 0.32) / 0.03);
       c.lerp(ratio, clamp(z > 0 ? 0.55 * clamp(1.2 - Math.min(cheek, nose)) : 0) + ear * 0.45);
@@ -169,23 +156,33 @@ function buildHead() {
     p.z += lift;
     return p;
   };
+  // Narrowed by the smile, under heavy, fairly straight brows
   const eyes = [-1, 1].map((s) => {
+    const lid = (from, size) => mesh(new THREE.SphereGeometry(1.16, 24, 10, 0, Math.PI * 2, from, size), paint(LOOK.skin));
     const eye = group(
-      ball(1, paint("#ffffff")),
-      ball(0.62, paint(LOOK.iris), 0, 0, 0.5),
-      ball(0.36, paint("#39415d"), 0, 0, 0.82),
-      ball(0.12, paint("#ffffff", { emissive: "#ffffff" }), 0.2, 0.25, 1.12),
-      mesh(new THREE.SphereGeometry(1.2, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.3), paint(LOOK.skin)));
-    eye.children.at(-1).rotation.x = 0.2;
+      ball(1, paint("#fbf7f2")),
+      ball(0.66, paint(LOOK.iris), 0, 0, 0.5),
+      ball(0.38, paint("#2b3140"), 0, 0, 0.84),
+      ball(0.12, paint("#ffffff", { emissive: "#ffffff" }), 0.2, 0.22, 1.16),
+      lid(0, Math.PI * 0.35), lid(Math.PI * 0.7, Math.PI * 0.3));
+    eye.children[4].rotation.x = eye.children[5].rotation.x = 0.12;
     eye.children.forEach((m) => (m.castShadow = false));
-    eye.position.copy(onFace(s * 0.125, 0.045, -0.018));
-    eye.rotation.y = s * 0.22;
-    eye.scale.set(0.05, 0.043, 0.036);
+    eye.position.copy(onFace(s * 0.115, 0.035, -0.02));
+    eye.rotation.y = s * 0.2;
+    eye.scale.set(0.047, 0.036, 0.034);
     head.add(eye);
     return eye;
   });
-  for (const s of [-1, 1])
-    head.add(tube([0.058, 0.09, 0.13, 0.17, 0.2].map((x, i) => onFace(s * x, [0.128, 0.139, 0.146, 0.138, 0.12][i], 0.002)), 0.021, LOOK.hair));
+  for (const s of [-1, 1]) {
+    const line = [[0.05, 0.112], [0.085, 0.12], [0.125, 0.123], [0.165, 0.113], [0.202, 0.09]].map(([x, y]) => onFace(s * x, y, 0.001));
+    const fat = [0.016, 0.021, 0.021, 0.017, 0.009];
+    const [lo, hi] = [new THREE.Box3().setFromPoints(line).min, new THREE.Box3().setFromPoints(line).max];
+    head.add(mesh(sculpt((x, y, z) => {
+      let d = 1;
+      for (let i = 1; i < line.length; i++) d = smin(d, capsule(x, y, z, ...line[i - 1].toArray(), ...line[i].toArray(), fat[i - 1], fat[i]), 0.004);
+      return d;
+    }, lo.addScalar(-0.03).toArray(), hi.addScalar(0.03).toArray(), 0.005), clay(LOOK.brow)));
+  }
 
   // Open grin: a strip stretched between two curves drawn on the face.
   const strip = (top, bottom, half, lift, color) => {
@@ -203,10 +200,12 @@ function buildHead() {
     m.castShadow = false;
     return m;
   };
-  const upper = (t) => -0.178 + t * t * 0.04;
+  const top = (t) => -0.158 + t * t * 0.026, bottom = (t) => -0.228 + t * t * 0.092, WIDE = 0.128;
+  const lip = (curve, r) => tube([-1, -0.75, -0.4, 0, 0.4, 0.75, 1].map((t) => onFace(t * WIDE, curve(t), -0.003)), r, LOOK.lips);
   head.add(
-    strip(upper, (t) => -0.232 + t * t * 0.094, 0.118, 0.004, "#7a2c33"),
-    strip(upper, (t) => -0.206 + t * t * 0.068, 0.108, 0.007, "#fffaf2"));
+    strip(top, bottom, WIDE, 0.003, "#6d2a30"),
+    strip(top, (t) => -0.207 + t * t * 0.071, WIDE * 0.95, 0.006, "#fffaf2"),
+    lip(top, 0.007), lip(bottom, 0.011));
   return { head, eyes };
 }
 
@@ -349,7 +348,7 @@ export function createJosh() {
       nod = damp(nod, (glance + 0.02) * idle + act.look * 0.4 - lean * 0.8, 5, dt);
       head.rotation.set(nod + Math.sin(t * 1.6) * 0.006, turn, Math.sin(t * 0.5) * 0.018);
       if (t > blinkAt + 0.15) blinkAt = t + 1.8 + ((t * 7919) % 1) * 3;
-      for (const e of eyes) e.scale.y = t > blinkAt ? 0.006 : 0.043;
+      for (const e of eyes) e.scale.y = t > blinkAt ? 0.006 : 0.036;
       return press;
     },
   };
