@@ -41,7 +41,10 @@ function light(scene) {
   // A cool light from behind picks dark shapes out of the dark
   const rim = new THREE.DirectionalLight("#6f92ff", 1.5);
   rim.position.set(-4, 3.2, -4.5);
-  scene.add(sun, rim, new THREE.HemisphereLight("#e6ebff", "#5f74bd", 1.6));
+  // The monitor's glow, so the face isn't left in the dark
+  const glow = new THREE.PointLight("#ffd2b0", 1.5, 2.2, 1.2);
+  glow.position.set(0.25, 1.75, -0.35);
+  scene.add(sun, rim, glow, new THREE.HemisphereLight("#e6ebff", "#5f74bd", 1.6));
 }
 
 export function dress(renderer, scene) {
