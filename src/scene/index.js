@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createCube } from "./cube.js";
 import { createDesk } from "./desk.js";
+import { createInstruments } from "./instruments.js";
 import { createJosh } from "./josh.js";
 import { clamp, damp, lerp } from "./kit.js";
 import { dress } from "./render.js";
@@ -20,7 +21,7 @@ const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his he
 // behind him, positive is his right) and elevation `el`, far enough back to fit
 // a `size` of [width, height] on any screen shape. `narrow` is a tighter width
 // for portrait screens, where the edges of the desk can fall away.
-const START = { target: [0, 1.16, 0.08], az: 0.72, el: 0.56, size: [6.9, 5.2], narrow: 5.5 };
+const START = { target: [-0.22, 1.12, 0.26], az: 0.72, el: 0.56, size: [6.9, 5.2], narrow: 6.1 };
 const END = { target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15 };
 
 export async function createScene(canvas) {
@@ -42,7 +43,8 @@ export async function createScene(canvas) {
   josh.root.position.z = 1.03;
   josh.root.rotation.y = Math.PI;
   const cube = createCube(() => click());
-  scene.add(desk.root, josh.root, cube.root);
+  const instruments = createInstruments();
+  scene.add(desk.root, josh.root, cube.root, instruments);
   const paintFrame = dress(renderer, scene);
 
   /* ---------- Camera ---------- */
@@ -172,7 +174,7 @@ export async function createScene(canvas) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     mouse.set((e.clientX / w) * 2 - 1, 1 - (e.clientY / h) * 2);
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects([desk.root, josh.root, cube.root], true).find((i) => i.object.isMesh && shown(i.object));
+    const hit = ray.intersectObjects([desk.root, josh.root, cube.root, instruments], true).find((i) => i.object.isMesh && shown(i.object));
     const toy = toys.find((d) => { let o = hit?.object; while (o && o !== d.object) o = o.parent; return o; });
     if (toy || e.pointerType === "mouse") return toy ?? {};
     // Fingers are blunt: take the nearest toy within reach
