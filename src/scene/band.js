@@ -94,6 +94,8 @@ export function createBand(josh, instruments, getAudio) {
     get busy() { return !!on; },
     /** Whether he should have the camera's attention. */
     get live() { return !!on && out; },
+    /** The instrument he's out there with, if any. */
+    get playing() { return on && out ? on.name : null; },
     get stage() { return stage; },
     play(name) {
       const wanted = instruments[name];

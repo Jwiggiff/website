@@ -52,7 +52,7 @@ p { font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.5; text-wrap: pretty;
     background: linear-gradient(90deg, rgb(7 12 32 / 0.85) 45%, rgb(7 12 32 / 0));
   }
 }
-.ready .on { opacity: 1; visibility: visible; translate: 0; transition-delay: 0s; }
+.ready .on { opacity: 1; visibility: visible; translate: 0; transition-delay: 0.25s; } // once the last one has gone
 
 @media (max-aspect-ratio: 1) {
   .caption {
@@ -68,6 +68,29 @@ p { font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.5; text-wrap: pretty;
   h1, h2 { font-size: 1.8rem; }
   p { font-size: 0.9rem; line-height: 1.35; }
   .caption { width: 40vw; gap: 0.5rem; padding-bottom: 1.2rem; }
+}
+
+/* ---------- Sound on or off ---------- */
+
+.sound {
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top));
+  right: max(0.75rem, env(safe-area-inset-right));
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.7rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(7 12 32 / 0.45);
+  color: #a5b2e0;
+  cursor: pointer;
+  visibility: hidden;
+  -webkit-tap-highlight-color: transparent;
+  .ready & { visibility: visible; }
+  &:hover, &[aria-pressed="true"] { color: #fff; }
+  &:focus-visible { outline: 3px solid #ffd23f; }
+  svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  path[fill] { stroke: none; }
 }
 
 /* ---------- Links on the monitor ---------- */
@@ -96,7 +119,7 @@ p { font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.5; text-wrap: pretty;
   margin: auto;
   display: grid;
   gap: 4rem;
-  canvas, .scene { display: none; }
+  canvas, .scene, .tune, .sound { display: none; }
   .caption { position: static; width: auto; padding: 0; opacity: 1; visibility: visible; translate: 0; transition: none; &::before { content: none; } }
   nav { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; font-size: 1.15rem; }
   a { color: #ffd23f; padding: 0.6rem 0; }

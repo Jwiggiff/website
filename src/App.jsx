@@ -10,22 +10,29 @@ const LINKS = [
   { name: "Résumé", note: "PDF", href: `${import.meta.env.BASE_URL}assets/JoshFriedman_resume.pdf` },
 ];
 
+// What it says while he plays
+const TUNES = {
+  acoustic: { name: "Acoustic guitar", about: "I play guitar. This is the quiet one." },
+  electric: { name: "Electric guitar", about: "Same strings, louder. Sorry to the neighbours." },
+  sax: { name: "Tenor sax", about: "I also play tenor sax. There is no quiet one." },
+};
+
 export default function App() {
-  const canvas = useRef(null), links = useRef(null);
-  const [status, setStatus] = useState("loading"), [at, setAt] = useState("hello"), [playing, setPlaying] = useState(false);
+  const canvas = useRef(null), made = useRef(null), links = useRef(null);
+  const [status, setStatus] = useState("loading"), [at, setAt] = useState("hello"), [playing, setPlaying] = useState(null), [sound, setSound] = useState(false);
 
   useEffect(() => {
     let live = true, scene;
     const on = {
-      stop: setAt, show: setPlaying,
+      stop: setAt, show: setPlaying, sound: setSound,
       height: (id) => document.getElementById(id)?.offsetHeight,
       links: () => links.current.querySelectorAll("a"),
     };
     import("./scene/index.js")
       .then(({ createScene }) => createScene(canvas.current, on))
-      .then((made) => {
-        if (!live) return made.dispose();
-        scene = made;
+      .then((s) => {
+        if (!live) return s.dispose();
+        scene = made.current = s;
         setStatus("ready");
       })
       .catch((err) => {
@@ -53,6 +60,18 @@ export default function App() {
         <h2>Shopify</h2>
         <p>I build Sidekick, the AI assistant that turns merchants’ questions into real actions in their store.</p>
       </>)}
+      {Object.entries(TUNES).map(([id, { name, about }]) => (
+        <section key={id} className={playing === id ? "caption tune on" : "caption tune"}>
+          <h2>{name}</h2>
+          <p>{about}</p>
+        </section>
+      ))}
+      <button type="button" className="sound" aria-label="Sound" aria-pressed={sound} onClick={() => made.current?.toggleSound()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+          <path d={sound ? "M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" : "M15.5 9.5l5 5M20.5 9.5l-5 5"} />
+        </svg>
+      </button>
       {/* Drawn on the monitor; these sit invisibly on top. See contact.js */}
       <nav ref={links} aria-label="Contact">
         {LINKS.map(({ name, note, href }) => (

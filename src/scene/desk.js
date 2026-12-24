@@ -127,13 +127,16 @@ function createKeyboard() {
   return {
     root,
     update(t, dt, hands) {
+      let struck = null; // how far across the last key pressed is
       if (t > next) {
         next = t + 0.06 + rnd() * 0.12;
         for (const h of hands) {
           if (h.busy < 0.4) continue;
           // Hands are in Josh's frame, which faces the other way.
           const near = keys.filter((k) => k.r > 0 && Math.abs(k.x + h.x) < 0.13);
-          near[Math.floor(rnd() * near.length)].dip = 1;
+          const k = near[Math.floor(rnd() * near.length)];
+          k.dip = 1;
+          struck = k.x;
         }
       }
       for (const k of keys) {
@@ -141,6 +144,7 @@ function createKeyboard() {
         k.dip = Math.max(0, k.dip - dt * 8);
         k.cap.position.y = k.y - k.dip * 0.014;
       }
+      return struck;
     },
   };
 }
@@ -401,11 +405,13 @@ export function createDesk(screenTexture) {
     ...ducks.map((d) => d.root));
   return {
     root, ducks, shop, screen: monitor.screen,
+    /** @returns how far across the key he just hit is, or null */
     update(t, dt, hands) {
-      keyboard.update(t, dt, hands);
+      const struck = keyboard.update(t, dt, hands);
       tower.update(dt);
       ducks.forEach((d) => d.update(dt));
       shop.update(dt);
+      return struck;
     },
   };
 }

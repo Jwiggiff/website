@@ -8,6 +8,7 @@ import { createJosh } from "./josh.js";
 import { clamp, damp, lerp } from "./kit.js";
 import { dress } from "./render.js";
 import { createDesktop } from "./wallpaper.js";
+import { createSounds } from "./sounds.js";
 import { stop as stops, stopAt, TOTAL } from "../stops.js";
 
 const FOV = 30;
@@ -32,7 +33,8 @@ const VIEWS = [
   { at: stops.shopify.to, target: [-0.87, 1.19, 0.09], az: -0.02, el: 0.34, size: [1.04, 0.9], narrow: 0.88, room: [0.38, 0.4], close: 1, reach: 0.42 },
   { at: stops.shoulder.from, target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15, room: [0, 0] },
 ];
-const SHOW = { az: 0.72, el: 0.24, size: [3.4, 2.75], narrow: 2.6 }; // round him while he plays
+const WAKING = ["pointerup", "touchend", "click", "keydown"]; // what browsers accept as permission for sound
+const SHOW = { az: 0.72, el: 0.24, size: [3.4, 2.75], narrow: 2.6, room: [0.26, 0.22] }; // round him while he plays
 
 const AT = VIEWS.map((v) => v.at);
 
@@ -54,7 +56,8 @@ function through(xs, ys, x) {
 
 /**
  * Draws the scene and runs the tour. `on.stop(id)` is called as each stop comes
- * up and `on.show(playing)` when he starts and stops playing. `on.height(id)`
+ * up and `on.show(name)` when he picks up an instrument, or null when he's done.
+ * `on.sound(on)` says whether there's anything to hear. `on.height(id)`
  * should say how tall a caption is, and `on.links()` give the links to lay over
  * the ones on the monitor.
  */
@@ -76,10 +79,11 @@ export async function createScene(canvas, on = {}) {
   const josh = createJosh();
   josh.root.position.z = 1.03;
   josh.root.rotation.y = Math.PI;
-  const cube = createCube(() => click());
+  const sounds = createSounds(on.sound);
+  const cube = createCube((time) => sounds.turn(time));
   const instruments = createInstruments();
   scene.add(desk.root, josh.root, cube.root, instruments.root);
-  const band = createBand(josh, instruments.all, () => audio);
+  const band = createBand(josh, instruments.all, () => sounds.audio);
   scene.add(band.puffs);
   const links = [...(on.links?.() ?? [])];
   const contact = createContact(links);
@@ -94,7 +98,7 @@ export async function createScene(canvas, on = {}) {
     const wide = (tall ? narrow : size[0]) / camera.aspect / (tall ? 1 : 1 - room[0]);
     return Math.max(size[1] / (tall ? 1 - room[1] : 1), wide) / (2 * tan);
   };
-  const eye = new THREE.Vector3(), skull = new THREE.Vector3(), wide = new THREE.Vector3(...WIDE), round = new THREE.Vector3(...ROUND), ahead = new THREE.Vector3(...AHEAD), settle = new THREE.Vector3(...SETTLE), seat = new THREE.Vector3(...EYE);
+  const keyboardAt = new THREE.Vector3(0, 1, 0.27), eye = new THREE.Vector3(), skull = new THREE.Vector3(), wide = new THREE.Vector3(...WIDE), round = new THREE.Vector3(...ROUND), ahead = new THREE.Vector3(...AHEAD), settle = new THREE.Vector3(...SETTLE), seat = new THREE.Vector3(...EYE);
   const smooth = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
   const back = new THREE.Vector3(0.06, 0.08, -0.08); // shifts to see the cube
   // Wherever he leans, stay out of his head
@@ -130,7 +134,7 @@ export async function createScene(canvas, on = {}) {
     }
     if (show > 0.001) {
       // He's playing: go and watch, up and over whatever's in between
-      const k = smooth(show), dist = fit(SHOW);
+      const k = smooth(show), dist = fit(SHOW, SHOW.room);
       spot.set(Math.sin(SHOW.az) * Math.cos(SHOW.el), Math.sin(SHOW.el), Math.cos(SHOW.az) * Math.cos(SHOW.el)).multiplyScalar(dist);
       focus.copy(band.stage).setY(1.04);
       camera.position.lerp(spot.add(focus), k);
@@ -147,8 +151,8 @@ export async function createScene(canvas, on = {}) {
     if (band.busy) josh.head.visible = camera.position.distanceTo(josh.head.getWorldPosition(skull)) > 0.45;
     camera.fov = fov;
     // Slide the picture over to make room for the caption
-    const w = canvas.clientWidth, h = canvas.clientHeight, tall = camera.aspect < 1, make = 1 - smooth(show);
-    camera.setViewOffset(w, h, tall ? 0 : (-aside[0] * w * make) / 2, tall ? (aside[1] * h * make) / 2 : 0, w, h);
+    const w = canvas.clientWidth, h = canvas.clientHeight, tall = camera.aspect < 1, gone = smooth(show);
+    camera.setViewOffset(w, h, tall ? 0 : (-lerp(aside[0], SHOW.room[0], gone) * w) / 2, tall ? (lerp(aside[1], SHOW.room[1], gone) * h) / 2 : 0, w, h);
   };
   // Where the caption leaves the middle of the picture, and how close up we are
   const aside = [0, 0];
@@ -267,40 +271,13 @@ export async function createScene(canvas, on = {}) {
     }
     return best;
   };
-  let audio, queued = null;
-  const wake = () => {
-    audio ??= new AudioContext();
-    if (audio.state !== "running") audio.resume().catch(() => {});
-  };
-  const squeak = (pitch) => {
-    wake();
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-    o.type = "triangle";
-    [[620, 0], [1250, 0.07], [540, 0.2]].forEach(([f, at], i) => o.frequency[i ? "exponentialRampToValueAtTime" : "setValueAtTime"](f * pitch, t + at));
-    g.gain.setValueAtTime(0.12, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-    o.connect(g).connect(audio.destination);
-    o.start(t);
-    o.stop(t + 0.23);
-  };
-  const click = () => {
-    if (!audio) return;
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-    o.type = "square";
-    o.frequency.setValueAtTime(1500 + Math.random() * 500, t);
-    o.frequency.exponentialRampToValueAtTime(260, t + 0.022);
-    g.gain.setValueAtTime(0.022, t);
-    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.03);
-    o.connect(g).connect(audio.destination);
-    o.start(t);
-    o.stop(t + 0.035);
-  };
+  let queued = null;
   const goTo = (id) => {
     const { from, to } = stops[id], top = ((from + Math.min(0.3, (to - from) / 2)) / TOTAL) * (document.documentElement.scrollHeight - innerHeight);
     scrollTo({ top, behavior: calm ? "auto" : "smooth" });
   };
   const play = (tune) => {
-    wake();
+    sounds.wake();
     // One thing at a time: whatever he's got in his hands goes back first
     if (cube.busy) queued = () => band.play(tune);
     else band.play(tune);
@@ -310,15 +287,15 @@ export async function createScene(canvas, on = {}) {
     const { duck, object, tune, him, shop } = under(e);
     if (duck) {
       duck.hop();
-      squeak(1.15 / duck.root.scale.x);
+      sounds.squeak(1.15 / duck.root.scale.x);
     } else if (shop) {
       if (!desk.shop.isOpen) return goTo("shopify");
       desk.shop.cheer();
-      squeak(1.9);
+      sounds.squeak(1.9);
     } else if (him) band.stop();
     else if (tune) play(tune);
     else if (object) {
-      wake();
+      sounds.wake();
       if (drag.seated > 0.5) release(); // so he looks at it
       if (band.busy) {
         band.stop();
@@ -333,7 +310,7 @@ export async function createScene(canvas, on = {}) {
 
   /* ---------- Loop ---------- */
   const started = performance.now();
-  let show = 0, time = 0, previous = started, raf = 0, slow = 0, u = readScroll(), scrolled = u, caption, playing = false;
+  let show = 0, time = 0, previous = started, raf = 0, slow = 0, u = readScroll(), scrolled = u, caption, playing = null;
   const step = (dt) => {
     // Reduced motion keeps the scroll-driven camera but stills everything else.
     if (!calm) time += dt;
@@ -353,14 +330,15 @@ export async function createScene(canvas, on = {}) {
       queued = null;
     }
     band.update(dt);
-    if (band.live !== playing) on.show?.((playing = band.live));
+    if (band.playing !== playing) on.show?.((playing = band.playing));
     // The shop's open while we're there, or nearly
     desk.shop.open(u > stops.shopify.from - 0.45 && u < stops.shopify.to + 0.6);
     const id = stopAt(u);
     if (id !== caption) on.stop?.((caption = id));
     show = band.live ? Math.min(1, show + dt / 2.2) : Math.max(0, show - dt / 1.8);
-    desk.update(time, dt, josh.update(time, dt, cube.act, band.gig));
+    const struck = desk.update(time, dt, josh.update(time, dt, cube.act, band.gig));
     place(u);
+    if (struck != null) sounds.key(clamp(1.35 - camera.position.distanceTo(keyboardAt) / 6), struck * 0.8);
     contact.update(dt, u > stops.contact.from - 0.55 && !band.busy, camera, canvas);
     desktop.update(time);
     paintFrame(camera, ratio);
@@ -383,7 +361,9 @@ export async function createScene(canvas, on = {}) {
   };
 
   // No playing on with the phone locked or in another tab
-  const onHide = () => audio && (document.hidden ? audio.suspend() : audio.resume()).catch(() => {});
+  const onHide = () => sounds.pause(document.hidden);
+  const onTouch = (e) => !e.target.closest?.(".sound") && sounds.wake();
+  for (const kind of WAKING) addEventListener(kind, onTouch, { passive: true });
   document.addEventListener("visibilitychange", onHide);
   addEventListener("resize", resize);
   addEventListener("click", onClick);
@@ -403,13 +383,15 @@ export async function createScene(canvas, on = {}) {
   step(0);
   raf = requestAnimationFrame(loop);
   // For poking at the scene from the console while developing
-  if (import.meta.env.DEV) window.desk = { josh, desk, stops, TOTAL, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
+  if (import.meta.env.DEV) window.desk = { sounds, josh, desk, stops, TOTAL, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return {
+    toggleSound: sounds.toggle,
     dispose() {
       cancelAnimationFrame(raf);
       document.removeEventListener("visibilitychange", onHide);
-      audio?.close();
+      sounds.dispose();
+      for (const kind of WAKING) removeEventListener(kind, onTouch);
       removeEventListener("resize", resize);
       removeEventListener("click", onClick);
       canvas.removeEventListener("pointerdown", onDown);

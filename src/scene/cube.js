@@ -131,9 +131,10 @@ export function createCube(onTurn) {
       cube.quaternion.slerpQuaternions(restTilt, held, up);
 
       act.twist = 0;
-      while (done < queue.length && solve >= queue[done].end) { turn(queue[done].move, 1); done++; onTurn?.(); }
+      while (done < queue.length && solve >= queue[done].end) { turn(queue[done].move, 1); done++; }
       const now = queue[done];
       if (now && solve > now.start) {
+        if (!now.heard) onTurn?.((now.heard = now.time));
         const k = (solve - now.start) / now.time;
         turn(now.move, Math.min(0.999, ease(k)));
         act.twist = Math.sin(k * Math.PI) * now.move[2];

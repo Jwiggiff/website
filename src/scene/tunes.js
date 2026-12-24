@@ -88,7 +88,7 @@ const load = (audio, url) => {
 export function playTune(audio, name, from) {
   const tune = TUNES[name], master = audio.createGain(), sources = [];
   master.gain.value = 1;
-  master.connect(audio.destination);
+  master.connect(audio.out ?? audio.destination);
   const start = (node, at, until) => {
     node.start(at);
     if (until) node.stop(until);
