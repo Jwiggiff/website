@@ -1,8 +1,7 @@
 // Josh's instruments, modelled from photos: a red PRS, a small Taylor acoustic
 // and a tenor sax, each on its own stand. Measured in centimetres, then scaled.
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { ball, box, cyl, group, mesh, paint, tube } from "./kit.js";
+import { ball, box, cyl, fuse, group, mesh, paint, tube } from "./kit.js";
 
 const CM = 0.0142;
 const STAND = "#454e72", STEEL = "#c3c8d6", BLACK = "#2b2f42";
@@ -177,19 +176,6 @@ function sax() {
     rod([[0, 47, -6.4], [s * 4.4, 47.4, -5], [s * 4.8, 48, 0.6]], 0.95, BLACK),
     rod([[0, 9, -8], [s * 5, 6.4, -3], [s * 5.6, 5.6, 4], [s * 5.4, 7.6, 9]], 1, BLACK));
   return { root, stand };
-}
-
-// Hundreds of little parts, so fuse each instrument into one mesh per colour.
-function fuse(root) {
-  root.updateMatrixWorld(true);
-  const parts = new Map();
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal") g.deleteAttribute(name);
-    parts.set(o.material, [...(parts.get(o.material) ?? []), g.applyMatrix4(o.matrixWorld)]);
-  });
-  return group(...[...parts].map(([material, all]) => mesh(mergeGeometries(all), material)));
 }
 
 // Which way a hand points and faces, from its fingers and the back of it

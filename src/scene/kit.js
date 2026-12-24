@@ -1,5 +1,6 @@
 // Shared helpers for building toy-like props.
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 const cache = new Map();
@@ -57,6 +58,19 @@ export const group = (...children) => {
   if (children.length) g.add(...children);
   return g;
 };
+
+// For things made of many little parts: one mesh per colour.
+export function fuse(root) {
+  root.updateMatrixWorld(true);
+  const parts = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal") g.deleteAttribute(name);
+    parts.set(o.material, [...(parts.get(o.material) ?? []), g.applyMatrix4(o.matrixWorld)]);
+  });
+  return group(...[...parts].map(([material, all]) => mesh(mergeGeometries(all), material)));
+}
 
 // A canvas-backed texture. `draw(ctx, w, h)` can be called again to repaint.
 export function canvasTexture(w, h, draw) {

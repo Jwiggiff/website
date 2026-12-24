@@ -1,14 +1,11 @@
 // The Shopify bag, built from LEGO. The body is a hollow box of stacked bricks
 // with the joints staggered; the front is a mosaic of 1x1 plates, studs out,
 // with the S picked out in white. Sizes are in studs.
-import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { box, group, matte, random } from "./kit.js";
+import { PLATE, pile, TALL } from "./bricks.js";
 
-const P = 0.0215; // one stud
-const TALL = 1.2, PLATE = 0.4; // a brick's and a plate's height
-const WIDE = 14, DEEP = 6, ROWS = 10;
-const LIME = "#9fca4b", GREEN = "#5f9440", WHITE = "#fbfaf5";
+export const WIDE = 14, DEEP = 6;
+const ROWS = 10;
+export const LIME = "#9fca4b", GREEN = "#5f9440", WHITE = "#fbfaf5";
 const LETTER = [
   "..######",
   ".#######",
@@ -24,12 +21,10 @@ const LETTER = [
 // The bag narrows by a stud on each side halfway up, like the logo.
 const inset = (row) => (row < ROWS / 2 ? 0 : 1);
 
-export function createBag() {
-  const rnd = random(21), bricks = {}, studs = [];
-  const place = new THREE.Matrix4(), out = new THREE.Matrix4().makeRotationX(Math.PI / 2);
-  // Corner position, size in studs
-  const brick = (x, y, z, w, h, d, color) => (bricks[[w, h, d]] ??= []).push([x + w / 2, y + h / 2, z + d / 2, color]);
-  const stud = (x, y, z, color, front) => studs.push([x, y, z, color, front]);
+/** The bag's bricks, centred on (cx, cz). */
+export function bagBricks(cx, cz) {
+  const { items, brick: lay, stud: top } = pile(), ox = cx - WIDE / 2, oz = cz - DEEP / 2;
+  const brick = (x, y, z, ...rest) => lay(x + ox, y, z + oz, ...rest), stud = (x, y, z, ...rest) => top(x + ox, y, z + oz, ...rest);
   // A run of bricks, with every other row starting half a brick along
   const run = (from, to, row, lay) => {
     let at = from, next = row % 2 ? 2 : 4;
@@ -71,25 +66,5 @@ export function createBag() {
       stud(x + 0.5, r + 0.5, DEEP + PLATE, color, true);
     }
   }
-
-  const material = matte({}), tint = new THREE.Color();
-  const instances = (geometry, list, matrix) => {
-    const m = new THREE.InstancedMesh(geometry, material, list.length);
-    list.forEach((item, i) => {
-      m.setMatrixAt(i, matrix(item));
-      m.setColorAt(i, tint.set(item[3]).multiplyScalar(0.94 + rnd() * 0.1)); // no two bricks quite match
-    });
-    m.castShadow = m.receiveShadow = true;
-    return m;
-  };
-  const bag = group(
-    ...Object.entries(bricks).map(([size, list]) => {
-      const [w, h, d] = size.split(",").map((n) => n * P - 0.0009);
-      return instances(new RoundedBoxGeometry(w, h, d, 1, 0.0016), list, ([x, y, z]) => place.makeTranslation(x * P, y * P, z * P));
-    }),
-    instances(new THREE.CylinderGeometry(0.3 * P, 0.3 * P, 0.2 * P, 10).translate(0, 0.1 * P, 0), studs,
-      ([x, y, z, , front]) => place.makeTranslation(x * P, y * P, z * P).multiply(front ? out : new THREE.Matrix4())),
-    box((WIDE - 4) * P, 8 * TALL * P, (DEEP - 2) * P, "#34552a", (WIDE / 2) * P, 4 * TALL * P, (DEEP / 2) * P, 0.002));
-  bag.position.set((-WIDE / 2) * P, 0, (-DEEP / 2) * P);
-  return group(bag);
+  return items;
 }

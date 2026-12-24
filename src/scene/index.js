@@ -7,26 +7,38 @@ import { createJosh } from "./josh.js";
 import { clamp, damp, lerp } from "./kit.js";
 import { dress } from "./render.js";
 import { createDesktop } from "./wallpaper.js";
+import { stop as stops, stopAt, TOTAL } from "../stops.js";
 
 const FOV = 30;
 
-// The whole move, as you scroll: orbit in over his shoulder, slip past the right
-// side of his head with room to spare, to just in front of his eyes. Only
-// then, with his head behind the camera and hidden, settle back into them.
-const SHOULDER = 0.46, SEATED = 0.88; // how far through each part ends
+// The last part of the tour: from over his shoulder, slip past the right side of
+// his head with room to spare, to just in front of his eyes. Only then, with his
+// head behind the camera and hidden, settle back into them.
+const SEATED = 0.78; // how far through that he's sat down
 const EYE = [0, 1.8, 0.56], WIDE = [1.5, 2.3, 1.5], ROUND = [0.95, 1.86, 0.26], SETTLE = [0, 0.02, 0.38], AHEAD = [0, 1.52, -0.6];
 const MIDDLE = [0, 1.25, -0.1], WIDEST = 3.7; // what dragging orbits, and from how far to clear the desk
 const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his head while it's there
 
-// First part: the camera orbits `target` from azimuth `az` (0 is straight
-// behind him, positive is his right) and elevation `el`, far enough back to fit
-// a `size` of [width, height] on any screen shape. `narrow` is a tighter width
-// for portrait screens, where the edges of the desk can fall away.
-const START = { target: [0, 1.02, 0.2], az: 0.72, el: 0.56, size: [7.2, 5.4], narrow: 6.7 };
+// Up to there it's a string of views. In each the camera orbits `target` from
+// azimuth `az` (0 is straight behind him, positive is his right) and elevation
+// `el`, far enough back to fit a `size` of [width, height] on any screen shape.
+// `narrow` is a tighter width for portrait screens, where the edges can fall away.
+// `room` is how much of the screen the caption needs: [left, or bottom if portrait].
+// `close` views are orbited in place when dragged, within `reach` radians.
+const VIEWS = [
+  { at: stops.hello, target: [0, 1.02, 0.2], az: 0.72, el: 0.56, size: [7.2, 5.4], narrow: 6.7, room: [0, 0.1] },
+  { at: stops.shopify, target: [-0.86, 1.2, 0.07], az: -0.3, el: 0.42, size: [1.0, 0.92], narrow: 0.76, room: [0.38, 0.4], close: 1, reach: 0.42 },
+  { at: stops.music, target: [-2.35, 0.7, 0.9], az: 0.42, el: 0.2, size: [2, 1.75], narrow: 1.75, room: [0.38, 0.36], close: 1, reach: 0.7 },
+  { at: stops.shoulder, target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15, room: [0, 0] },
+];
 const SHOW = { az: 0.72, el: 0.24, size: [3.4, 2.75], narrow: 2.6 }; // round him while he plays
-const END = { target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15 };
 
-export async function createScene(canvas) {
+/**
+ * Draws the scene and runs the tour. `on.stop(id)` is called as each stop comes
+ * up, `on.show(playing)` when he starts and stops playing, and `on.shop()` when
+ * the shop is tapped. `on.height(id)` should say how tall a caption is.
+ */
+export async function createScene(canvas, on = {}) {
   // Canvas textures need the font before they're painted.
   await Promise.all(["300", "600", "italic 800"].map((w) => document.fonts.load(`${w} 20px "Onest Variable"`))).catch(() => {});
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -54,9 +66,10 @@ export async function createScene(canvas) {
   /* ---------- Camera ---------- */
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
   const target = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
-  const fit = ({ size, narrow = size[0] }) => {
-    const tan = Math.tan((FOV * Math.PI) / 360);
-    return Math.max(size[1], (camera.aspect < 1 ? narrow : size[0]) / camera.aspect) / (2 * tan);
+  const fit = ({ size, narrow = size[0] }, room = [0, 0]) => {
+    const tan = Math.tan((FOV * Math.PI) / 360), tall = camera.aspect < 1;
+    const wide = (tall ? narrow : size[0]) / camera.aspect / (tall ? 1 : 1 - room[0]);
+    return Math.max(size[1] / (tall ? 1 - room[1] : 1), wide) / (2 * tan);
   };
   const eye = new THREE.Vector3(), skull = new THREE.Vector3(), wide = new THREE.Vector3(...WIDE), round = new THREE.Vector3(...ROUND), ahead = new THREE.Vector3(...AHEAD), settle = new THREE.Vector3(...SETTLE), seat = new THREE.Vector3(...EYE);
   const smooth = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
@@ -68,9 +81,10 @@ export async function createScene(canvas) {
     const gap = camera.position.distanceTo(skull);
     if (gap < clear) camera.position.sub(skull).multiplyScalar(clear / gap).add(skull);
   };
-  const place = (t) => {
-    orbit(clamp(t / SHOULDER));
-    const s = smooth((t - SHOULDER) / (SEATED - SHOULDER)), settled = smooth((t - SEATED) / (1 - SEATED));
+  const place = (u) => {
+    orbit(u);
+    const t = clamp((u - stops.shoulder.to) / stops.contact.travel);
+    const s = smooth(t / SEATED), settled = smooth((t - SEATED) / (1 - SEATED));
     josh.head.visible = s < 0.985; // looking out of it from here on
     let fov = FOV;
     if (s > 0) {
@@ -102,28 +116,42 @@ export async function createScene(canvas) {
       dodge(CLEAR);
       camera.lookAt(target);
     }
-    pivot.copy(middle).lerp(focus, smooth(show));
+    close *= 1 - smooth(show);
+    drag.reach = close > 0.5 ? reach : 0;
+    pivot.copy(middle).lerp(target, close).lerp(focus, smooth(show));
     wander(smooth((s - 0.45) / 0.4) * (1 - smooth(show)));
     if (band.busy) josh.head.visible = camera.position.distanceTo(josh.head.getWorldPosition(skull)) > 0.45;
-    if (camera.fov !== fov) {
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
-    }
+    camera.fov = fov;
+    // Slide the picture over to make room for the caption
+    const w = canvas.clientWidth, h = canvas.clientHeight, tall = camera.aspect < 1, make = 1 - smooth(show);
+    camera.setViewOffset(w, h, tall ? 0 : (-aside[0] * w * make) / 2, tall ? (aside[1] * h * make) / 2 : 0, w, h);
   };
-  const orbit = (t) => {
-    // Swing round first, then settle in: rotation leads, distance follows.
-    const turn = t * t * (3 - 2 * t), near = turn * lerp(0.75, 1, t);
-    target.lerpVectors(a.fromArray(START.target), b.fromArray(END.target), turn);
-    const dist = Math.exp(lerp(Math.log(fit(START)), Math.log(fit(END)), near));
-    const az = lerp(START.az, END.az, turn), el = lerp(START.el, END.el, turn);
+  // Where the caption leaves the middle of the picture, and how close up we are
+  const aside = [0, 0];
+  let close = 0, reach = 1;
+  const orbit = (u) => {
+    let i = 0;
+    while (i < VIEWS.length - 2 && u > VIEWS[i + 1].at.to) i++;
+    const A = VIEWS[i], B = VIEWS[i + 1], t = clamp((u - A.at.to) / (B.at.from - A.at.to));
+    // Swing round first, then settle in: far away is where the turning's done.
+    const turn = smooth(t), from = fit(A, A.room), to = fit(B, B.room);
+    const near = to < from ? turn * lerp(0.6, 1, t) : 1 - (1 - turn) * lerp(1, 0.6, t);
+    target.lerpVectors(a.fromArray(A.target), b.fromArray(B.target), turn);
+    const dist = Math.exp(lerp(Math.log(from), Math.log(to), near));
+    const az = lerp(A.az, B.az, turn), el = lerp(A.el, B.el, turn);
     camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist).add(target);
+    aside[0] = lerp(A.room[0], B.room[0], turn);
+    aside[1] = lerp(A.room[1], B.room[1], turn);
+    close = lerp(A.close ?? 0, B.close ?? 0, turn);
+    reach = lerp(A.reach ?? 3, B.reach ?? 3, turn);
+    dodge(CLEAR);
     camera.lookAt(target);
   };
 
   /* ---------- Dragging ---------- */
   // How far the camera has been dragged off the scroll path, in radians, and
   // where it's heading. It orbits the desk; from his seat it looks around instead.
-  const drag = { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0, seated: 0, el: 0, from: null, moved: false };
+  const drag = { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0, seated: 0, el: 0, reach: 0, from: null, moved: false };
   const middle = new THREE.Vector3(...MIDDLE), pivot = middle.clone(), focus = middle.clone(), arm = new THREE.Vector3(), polar = new THREE.Spherical(), UP = new THREE.Vector3(0, 1, 0);
   const wander = (seated) => {
     drag.seated = seated;
@@ -134,7 +162,7 @@ export async function createScene(canvas) {
     if (orbiting) {
       polar.theta += drag.yaw * orbiting;
       polar.phi = Math.min(1.52, Math.max(0.12, polar.phi - drag.pitch * orbiting));
-      polar.radius = lerp(polar.radius, Math.max(polar.radius, lerp(WIDEST, 2.4, smooth(show))), off);
+      polar.radius = lerp(polar.radius, Math.max(polar.radius, lerp(lerp(WIDEST, 2.4, smooth(show)), 0, close)), off);
       camera.position.setFromSpherical(polar).add(pivot);
       target.sub(pivot).applyAxisAngle(UP, drag.yaw * orbiting).multiplyScalar(1 - off).add(pivot);
       dodge(CLEAR * orbiting);
@@ -163,6 +191,9 @@ export async function createScene(canvas) {
     if (drag.seated > 0.5) {
       drag.toYaw = hold(drag.toYaw, -1.7, 1.7);
       drag.toPitch = hold(drag.toPitch, -0.55, 0.5);
+    } else if (drag.reach) {
+      drag.toYaw = hold(drag.toYaw, -drag.reach, drag.reach);
+      drag.toPitch = hold(drag.toPitch, 0.12 - drag.el, 1.1 - drag.el);
     } else drag.toPitch = hold(drag.toPitch, 0.06 - drag.el, 1.44 - drag.el);
   };
   const onUp = () => {
@@ -175,18 +206,24 @@ export async function createScene(canvas) {
     drag.toYaw = drag.toPitch = 0;
   };
 
+  let measured = "";
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
+    // In portrait, leave exactly as much room as the captions take up. Not on
+    // every resize, or the view would jump as a phone's address bar comes and goes.
+    if (measured !== (measured = `${w},${h}`) && w < h)
+      for (const v of VIEWS) if (v.close) v.room[1] = clamp((h - innerHeight + (on.height?.(v.at.id) ?? 0)) / h, 0.25, 0.6);
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
-  const readScroll = () => clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight));
+  // In screens along the tour: see stops.js
+  const readScroll = () => clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)) * TOTAL;
 
   /* ---------- Things to tap ---------- */
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), spot = new THREE.Vector3();
-  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }, ...Object.values(instruments.all).map((i) => ({ object: i.object, tune: i.name })), { object: josh.root, him: true }];
+  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }, ...Object.values(instruments.all).map((i) => ({ object: i.object, tune: i.name })), { object: desk.shop.root, shop: true }, { object: josh.root, him: true }];
   // His head is hidden while we look out of it, but would still catch clicks
   const shown = (o) => !o || (o.visible && shown(o.parent));
   const under = (e) => {
@@ -239,20 +276,33 @@ export async function createScene(canvas) {
     o.start(t);
     o.stop(t + 0.035);
   };
+  const goTo = (id) => {
+    const { from, to } = stops[id], top = ((from + Math.min(0.3, (to - from) / 2)) / TOTAL) * (document.documentElement.scrollHeight - innerHeight);
+    scrollTo({ top, behavior: calm ? "auto" : "smooth" });
+  };
+  const play = (tune) => {
+    wake();
+    // One thing at a time: whatever he's got in his hands goes back first
+    if (cube.busy) queued = () => band.play(tune);
+    else band.play(tune);
+  };
   const onClick = (e) => {
-    if (drag.moved) return;
-    const { duck, object, tune, him } = under(e);
+    if (drag.moved || e.target !== canvas) return;
+    const { duck, object, tune, him, shop } = under(e);
     if (duck) {
       duck.hop();
       squeak(1.15 / duck.root.scale.x);
+    } else if (shop) {
+      if (!desk.shop.isOpen) return goTo("shopify");
+      desk.shop.cheer();
+      squeak(1.9);
+      on.shop?.();
     } else if (him) band.stop();
+    else if (tune) play(tune);
     else if (object) {
       wake();
       if (drag.seated > 0.5) release(); // so he looks at it
-      // One thing at a time: whatever he's got in his hands goes back first
-      if (tune && !cube.busy) band.play(tune);
-      else if (tune) queued = () => band.play(tune);
-      else if (band.busy) {
+      if (band.busy) {
         band.stop();
         queued = () => cube.play();
       } else cube.play();
@@ -260,17 +310,17 @@ export async function createScene(canvas) {
   };
   const onMove = (e) => {
     if (e.pointerType === "touch" || drag.from) return;
-    document.body.style.cursor = under(e).object ? "pointer" : "grab";
+    document.body.style.cursor = e.target !== canvas ? "" : under(e).object ? "pointer" : "grab";
   };
 
   /* ---------- Loop ---------- */
   const started = performance.now();
-  let show = 0, time = 0, previous = started, raf = 0, slow = 0, u = readScroll(), scrolled = u;
+  let show = 0, time = 0, previous = started, raf = 0, slow = 0, u = readScroll(), scrolled = u, caption, playing = false;
   const step = (dt) => {
     // Reduced motion keeps the scroll-driven camera but stills everything else.
     if (!calm) time += dt;
     u = calm ? readScroll() : damp(u, readScroll(), 7, dt);
-    if (Math.abs(readScroll() - scrolled) > 0.004) {
+    if (Math.abs(readScroll() - scrolled) > 0.03) {
       scrolled = readScroll();
       if (drag.toYaw || drag.toPitch) release();
       if (band.live) band.stop(); // moving on
@@ -285,6 +335,11 @@ export async function createScene(canvas) {
       queued = null;
     }
     band.update(dt);
+    if (band.live !== playing) on.show?.((playing = band.live));
+    // The shop's open while we're there, or nearly
+    desk.shop.open(u > stops.shopify.from - 0.45 && u < stops.shopify.to + 0.6);
+    const id = stopAt(u);
+    if (id !== caption) on.stop?.((caption = id));
     show = band.live ? Math.min(1, show + dt / 2.2) : Math.max(0, show - dt / 1.8);
     desk.update(time, dt, josh.update(time, dt, cube.act, band.gig));
     place(u);
@@ -322,19 +377,29 @@ export async function createScene(canvas) {
   step(0);
   raf = requestAnimationFrame(loop);
   // For poking at the scene from the console while developing
-  if (import.meta.env.DEV) window.desk = { josh, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
+  if (import.meta.env.DEV) window.desk = { josh, desk, stops, TOTAL, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
-  return () => {
-    cancelAnimationFrame(raf);
-    document.removeEventListener("visibilitychange", onHide);
-    audio?.close();
-    removeEventListener("resize", resize);
-    removeEventListener("click", onClick);
-    canvas.removeEventListener("pointerdown", onDown);
-    removeEventListener("pointermove", onDrag);
-    removeEventListener("pointerup", onUp);
-    removeEventListener("pointercancel", onUp);
-    removeEventListener("pointermove", onMove);
-    renderer.dispose();
+  return {
+    play, goTo,
+    /** Rebuilds the shop, and calls back once it's up. */
+    ask(what, then) {
+      desk.shop.ask(what);
+      desk.shop.cheer();
+      const check = () => (desk.shop.busy ? setTimeout(check, 120) : then?.());
+      setTimeout(check, 250);
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onHide);
+      audio?.close();
+      removeEventListener("resize", resize);
+      removeEventListener("click", onClick);
+      canvas.removeEventListener("pointerdown", onDown);
+      removeEventListener("pointermove", onDrag);
+      removeEventListener("pointerup", onUp);
+      removeEventListener("pointercancel", onUp);
+      removeEventListener("pointermove", onMove);
+      renderer.dispose();
+    },
   };
 }
