@@ -27,11 +27,30 @@ const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his he
 // `room` is how much of the screen the caption needs: [left, or bottom if portrait].
 // `close` views are orbited in place when dragged, within `reach` radians.
 const VIEWS = [
-  { at: stops.hello, target: [0, 1.02, 0.2], az: 0.72, el: 0.56, size: [7.2, 5.4], narrow: 6.7, room: [0, 0.1] },
-  { at: stops.shopify, target: [-0.88, 1.19, 0.09], az: -0.3, el: 0.42, size: [1.08, 0.94], narrow: 0.9, room: [0.38, 0.4], close: 1, reach: 0.42 },
-  { at: stops.shoulder, target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15, room: [0, 0] },
+  { at: stops.hello.from, target: [0, 1.02, 0.2], az: 0.72, el: 0.56, size: [7.2, 5.4], narrow: 6.7, room: [0, 0.1] },
+  { at: stops.shopify.from, target: [-0.88, 1.19, 0.09], az: -0.52, el: 0.5, size: [1.42, 1.2], narrow: 1.16, room: [0.38, 0.4], close: 1, reach: 0.42 },
+  { at: stops.shopify.to, target: [-0.87, 1.19, 0.09], az: -0.02, el: 0.34, size: [1.04, 0.9], narrow: 0.88, room: [0.38, 0.4], close: 1, reach: 0.42 },
+  { at: stops.shoulder.from, target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15, room: [0, 0] },
 ];
 const SHOW = { az: 0.72, el: 0.24, size: [3.4, 2.75], narrow: 2.6 }; // round him while he plays
+
+const AT = VIEWS.map((v) => v.at);
+
+// A smooth curve through `ys` at `xs` that never overshoots. It sets off at full
+// speed, so the camera answers the first bit of scroll, and eases in at the end.
+function through(xs, ys, x) {
+  const n = xs.length, run = (i) => (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+  const slope = (i) => {
+    if (i === 0) return run(0) * 1.2;
+    if (i === n - 1) return 0;
+    const p = run(i - 1), q = run(i);
+    return p * q > 0 ? (2 * p * q) / (p + q) : 0;
+  };
+  let i = 0;
+  while (i < n - 2 && x > xs[i + 1]) i++;
+  const h = xs[i + 1] - xs[i], t = clamp((x - xs[i]) / h), r = 1 - t;
+  return r * r * (1 + 2 * t) * ys[i] + t * t * (3 - 2 * t) * ys[i + 1] + h * t * r * (r * slope(i) - t * slope(i + 1));
+}
 
 /**
  * Draws the scene and runs the tour. `on.stop(id)` is called as each stop comes
@@ -69,7 +88,7 @@ export async function createScene(canvas, on = {}) {
 
   /* ---------- Camera ---------- */
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60);
-  const target = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const target = new THREE.Vector3();
   const fit = ({ size, narrow = size[0] }, room = [0, 0]) => {
     const tan = Math.tan((FOV * Math.PI) / 360), tall = camera.aspect < 1;
     const wide = (tall ? narrow : size[0]) / camera.aspect / (tall ? 1 : 1 - room[0]);
@@ -87,8 +106,9 @@ export async function createScene(canvas, on = {}) {
   };
   const place = (u) => {
     orbit(u);
-    const t = clamp((u - stops.shoulder.to) / stops.contact.travel);
-    const s = smooth(t / SEATED), settled = smooth((t - SEATED) / (1 - SEATED));
+    // Each move starts before the last one is over, so it never comes to a stop
+    const sit = stops.shoulder.to - 0.55, t = clamp((u - sit) / (stops.contact.to - sit));
+    const s = smooth(t / SEATED), k = clamp((t - 0.67) / 0.33), settled = k * k * (2 - k);
     josh.head.visible = s < 0.985; // looking out of it from here on
     let fov = FOV;
     if (s > 0) {
@@ -134,20 +154,15 @@ export async function createScene(canvas, on = {}) {
   const aside = [0, 0];
   let close = 0, reach = 1;
   const orbit = (u) => {
-    let i = 0;
-    while (i < VIEWS.length - 2 && u > VIEWS[i + 1].at.to) i++;
-    const A = VIEWS[i], B = VIEWS[i + 1], t = clamp((u - A.at.to) / (B.at.from - A.at.to));
-    // Swing round first, then settle in: far away is where the turning's done.
-    const turn = smooth(t), from = fit(A, A.room), to = fit(B, B.room);
-    const near = to < from ? turn * lerp(0.6, 1, t) : 1 - (1 - turn) * lerp(1, 0.6, t);
-    target.lerpVectors(a.fromArray(A.target), b.fromArray(B.target), turn);
-    const dist = Math.exp(lerp(Math.log(from), Math.log(to), near));
-    const az = lerp(A.az, B.az, turn), el = lerp(A.el, B.el, turn);
-    camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist).add(target);
-    aside[0] = lerp(A.room[0], B.room[0], turn);
-    aside[1] = lerp(A.room[1], B.room[1], turn);
-    close = lerp(A.close ?? 0, B.close ?? 0, turn);
-    reach = Math.min(A.reach ?? 3, B.reach ?? 3);
+    // Every number that makes up a view, run smoothly through all of them
+    const rows = VIEWS.map((v) => [...v.target, v.az, v.el, Math.log(fit(v, v.room)), ...v.room, v.close ?? 0]);
+    const [x, y, z, az, el, far, right, up, near] = rows[0].map((_, i) => through(AT, rows.map((r) => r[i]), u));
+    target.set(x, y, z);
+    camera.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(Math.exp(far)).add(target);
+    aside[0] = right;
+    aside[1] = up;
+    close = near;
+    reach = 0.42;
     dodge(CLEAR);
     camera.lookAt(target);
   };
@@ -346,7 +361,7 @@ export async function createScene(canvas, on = {}) {
     show = band.live ? Math.min(1, show + dt / 2.2) : Math.max(0, show - dt / 1.8);
     desk.update(time, dt, josh.update(time, dt, cube.act, band.gig));
     place(u);
-    contact.update(dt, u > stops.contact.to - stops.contact.hold - 0.55 && !band.busy, camera, canvas);
+    contact.update(dt, u > stops.contact.from - 0.55 && !band.busy, camera, canvas);
     desktop.update(time);
     paintFrame(camera, ratio);
   };
