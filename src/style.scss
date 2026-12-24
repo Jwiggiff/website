@@ -54,74 +54,38 @@ p { font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.5; text-wrap: pretty;
 }
 .ready .on { opacity: 1; visibility: visible; translate: 0; transition-delay: 0s; }
 
-.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-button, .links a {
-  pointer-events: auto;
-  min-height: 2.75rem;
-  padding: 0.5rem 1.05rem;
-  border: 0;
-  border-radius: 1.4rem;
-  font: inherit;
-  font-weight: 600;
-  line-height: 1.25;
-  text-align: left;
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  color: #10183a;
-  background: #ffd23f;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background 0.15s, scale 0.15s, opacity 0.2s;
-  &:hover { background: #ffe07a; }
-  &:active { scale: 0.96; }
-  &:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-  &[aria-disabled="true"] { opacity: 0.45; cursor: default; }
-}
-.links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-
-.chat { display: grid; gap: 0.8rem; }
-.reply {
-  min-height: 4.5em; // the longest answer, so the buttons stay put
-  align-content: end;
-  color: #c3cdf5;
-  q { display: block; quotes: none; color: #a5b2e0; }
-  span { display: block; color: #fff; animation: arrive 0.3s; }
-}
-@keyframes arrive { from { opacity: 0; translate: 0 0.4rem; } }
-
 @media (max-aspect-ratio: 1) {
   .caption {
     width: 100%;
-    padding: 0 1.4rem max(1.6rem, env(safe-area-inset-bottom));
+    padding: 0 1.4rem max(2rem, env(safe-area-inset-bottom));
     gap: 0.6rem;
     &::before { inset: -5rem 0 0; background: linear-gradient(rgb(7 12 32 / 0), rgb(7 12 32 / 0.86) 6rem); }
-  }
-  button, .links a { padding: 0.5rem 0.95rem; font-size: 0.95rem; }
-  .reply { min-height: 3em; }
-  // One row that slides sideways, to leave more of the picture showing
-  .chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: 0 -1.4rem;
-    padding: 0 1.4rem;
-    pointer-events: auto;
-    scrollbar-width: none;
-    button { flex: none; }
   }
 }
 
 // Short and wide, like a phone on its side
 @media (min-aspect-ratio: 1) and (max-height: 620px) {
   h1, h2 { font-size: 1.8rem; }
-  p, button, .links a { font-size: 0.9rem; line-height: 1.35; }
-  .when { display: none; }
+  p { font-size: 0.9rem; line-height: 1.35; }
   .caption { width: 40vw; gap: 0.5rem; padding-bottom: 1.2rem; }
-  .chat { gap: 0.5rem; }
-  .reply { min-height: 4.1em; }
-  .chips { gap: 0.35rem; }
-  button, .links a { min-height: 2.4rem; padding: 0.35rem 0.8rem; }
 }
+
+/* ---------- Links on the monitor ---------- */
+
+.ready nav a {
+  position: fixed;
+  left: 0;
+  top: 0;
+  color: transparent;
+  border-radius: 0.6rem;
+  visibility: hidden;
+  touch-action: pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
+  &.live { visibility: visible; }
+  &:hover, &:active { background: rgb(255 210 63 / 0.13); }
+  &:focus-visible { outline: 3px solid #ffd23f; }
+}
+.loading nav { display: none; }
 
 /* ---------- Without WebGL it's an ordinary page ---------- */
 
@@ -132,11 +96,10 @@ button, .links a {
   margin: auto;
   display: grid;
   gap: 4rem;
-  canvas, .chat, .chips, .live { display: none; }
-  .caption { position: static; width: auto; padding: 0; opacity: 1; visibility: visible; translate: 0; &::before { content: none; } }
+  canvas, .scene { display: none; }
+  .caption { position: static; width: auto; padding: 0; opacity: 1; visibility: visible; translate: 0; transition: none; &::before { content: none; } }
+  nav { display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem; font-size: 1.15rem; }
+  a { color: #ffd23f; padding: 0.6rem 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  canvas, .caption, button { transition: none; }
-  .reply span { animation: none; }
-}
+@media (prefers-reduced-motion: reduce) { canvas, .caption { transition: none; } }

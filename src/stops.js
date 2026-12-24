@@ -2,9 +2,8 @@
 // is the way there from the stop before, `hold` how long it stays put.
 const STOPS = [
   { id: "hello", travel: 0, hold: 0.35 },
-  { id: "shopify", travel: 1.3, hold: 1.1 },
-  { id: "music", travel: 1.3, hold: 0.9 },
-  { id: "shoulder", travel: 1.2, hold: 0 }, // just passing through
+  { id: "shopify", travel: 1.3, hold: 1.3 },
+  { id: "shoulder", travel: 1.4, hold: 0 }, // just passing through
   { id: "contact", travel: 1.7, hold: 0.6 },
 ];
 

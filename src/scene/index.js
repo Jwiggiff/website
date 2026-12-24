@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createBand } from "./band.js";
 import { createCube } from "./cube.js";
+import { createContact } from "./contact.js";
 import { createDesk } from "./desk.js";
 import { createInstruments } from "./instruments.js";
 import { createJosh } from "./josh.js";
@@ -16,7 +17,7 @@ const FOV = 30;
 // head behind the camera and hidden, settle back into them.
 const SEATED = 0.78; // how far through that he's sat down
 const EYE = [0, 1.8, 0.56], WIDE = [1.5, 2.3, 1.5], ROUND = [0.95, 1.86, 0.26], SETTLE = [0, 0.02, 0.38], AHEAD = [0, 1.52, -0.6];
-const MIDDLE = [0, 1.25, -0.1], WIDEST = 3.7; // what dragging orbits, and from how far to clear the desk
+const MIDDLE = [0, 1.25, -0.1], WIDEST = 4.4; // what dragging orbits, and from how far to clear the desk
 const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his head while it's there
 
 // Up to there it's a string of views. In each the camera orbits `target` from
@@ -27,16 +28,16 @@ const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his he
 // `close` views are orbited in place when dragged, within `reach` radians.
 const VIEWS = [
   { at: stops.hello, target: [0, 1.02, 0.2], az: 0.72, el: 0.56, size: [7.2, 5.4], narrow: 6.7, room: [0, 0.1] },
-  { at: stops.shopify, target: [-0.86, 1.2, 0.07], az: -0.3, el: 0.42, size: [1.0, 0.92], narrow: 0.76, room: [0.38, 0.4], close: 1, reach: 0.42 },
-  { at: stops.music, target: [-2.35, 0.7, 0.9], az: 0.42, el: 0.2, size: [2, 1.75], narrow: 1.75, room: [0.38, 0.36], close: 1, reach: 0.7 },
+  { at: stops.shopify, target: [-0.88, 1.19, 0.09], az: -0.3, el: 0.42, size: [1.08, 0.94], narrow: 0.9, room: [0.38, 0.4], close: 1, reach: 0.42 },
   { at: stops.shoulder, target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15, room: [0, 0] },
 ];
 const SHOW = { az: 0.72, el: 0.24, size: [3.4, 2.75], narrow: 2.6 }; // round him while he plays
 
 /**
  * Draws the scene and runs the tour. `on.stop(id)` is called as each stop comes
- * up, `on.show(playing)` when he starts and stops playing, and `on.shop()` when
- * the shop is tapped. `on.height(id)` should say how tall a caption is.
+ * up and `on.show(playing)` when he starts and stops playing. `on.height(id)`
+ * should say how tall a caption is, and `on.links()` give the links to lay over
+ * the ones on the monitor.
  */
 export async function createScene(canvas, on = {}) {
   // Canvas textures need the font before they're painted.
@@ -61,6 +62,9 @@ export async function createScene(canvas, on = {}) {
   scene.add(desk.root, josh.root, cube.root, instruments.root);
   const band = createBand(josh, instruments.all, () => audio);
   scene.add(band.puffs);
+  const links = [...(on.links?.() ?? [])];
+  const contact = createContact(links);
+  desk.screen.add(contact.root);
   const paintFrame = dress(renderer, scene);
 
   /* ---------- Camera ---------- */
@@ -143,7 +147,7 @@ export async function createScene(canvas, on = {}) {
     aside[0] = lerp(A.room[0], B.room[0], turn);
     aside[1] = lerp(A.room[1], B.room[1], turn);
     close = lerp(A.close ?? 0, B.close ?? 0, turn);
-    reach = lerp(A.reach ?? 3, B.reach ?? 3, turn);
+    reach = Math.min(A.reach ?? 3, B.reach ?? 3);
     dodge(CLEAR);
     camera.lookAt(target);
   };
@@ -162,7 +166,7 @@ export async function createScene(canvas, on = {}) {
     if (orbiting) {
       polar.theta += drag.yaw * orbiting;
       polar.phi = Math.min(1.52, Math.max(0.12, polar.phi - drag.pitch * orbiting));
-      polar.radius = lerp(polar.radius, Math.max(polar.radius, lerp(lerp(WIDEST, 2.4, smooth(show)), 0, close)), off);
+      polar.radius = lerp(polar.radius, Math.max(polar.radius, lerp(lerp(WIDEST, 2.4, smooth(show)), 0, smooth(close * 2 - 1))), off);
       camera.position.setFromSpherical(polar).add(pivot);
       target.sub(pivot).applyAxisAngle(UP, drag.yaw * orbiting).multiplyScalar(1 - off).add(pivot);
       dodge(CLEAR * orbiting);
@@ -296,7 +300,6 @@ export async function createScene(canvas, on = {}) {
       if (!desk.shop.isOpen) return goTo("shopify");
       desk.shop.cheer();
       squeak(1.9);
-      on.shop?.();
     } else if (him) band.stop();
     else if (tune) play(tune);
     else if (object) {
@@ -343,6 +346,7 @@ export async function createScene(canvas, on = {}) {
     show = band.live ? Math.min(1, show + dt / 2.2) : Math.max(0, show - dt / 1.8);
     desk.update(time, dt, josh.update(time, dt, cube.act, band.gig));
     place(u);
+    contact.update(dt, u > stops.contact.to - stops.contact.hold - 0.55 && !band.busy, camera, canvas);
     desktop.update(time);
     paintFrame(camera, ratio);
   };
@@ -369,6 +373,13 @@ export async function createScene(canvas, on = {}) {
   addEventListener("resize", resize);
   addEventListener("click", onClick);
   canvas.addEventListener("pointerdown", onDown);
+  // A drag can start on a link too, and shouldn't open it
+  const onLink = (e) => drag.moved && e.preventDefault();
+  for (const a of links) {
+    a.draggable = false;
+    a.addEventListener("pointerdown", onDown);
+    a.addEventListener("click", onLink);
+  }
   addEventListener("pointermove", onDrag, { passive: true });
   addEventListener("pointerup", onUp);
   addEventListener("pointercancel", onUp);
@@ -380,14 +391,6 @@ export async function createScene(canvas, on = {}) {
   if (import.meta.env.DEV) window.desk = { josh, desk, stops, TOTAL, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return {
-    play, goTo,
-    /** Rebuilds the shop, and calls back once it's up. */
-    ask(what, then) {
-      desk.shop.ask(what);
-      desk.shop.cheer();
-      const check = () => (desk.shop.busy ? setTimeout(check, 120) : then?.());
-      setTimeout(check, 250);
-    },
     dispose() {
       cancelAnimationFrame(raf);
       document.removeEventListener("visibilitychange", onHide);
@@ -395,6 +398,10 @@ export async function createScene(canvas, on = {}) {
       removeEventListener("resize", resize);
       removeEventListener("click", onClick);
       canvas.removeEventListener("pointerdown", onDown);
+      for (const a of links) {
+        a.removeEventListener("pointerdown", onDown);
+        a.removeEventListener("click", onLink);
+      }
       removeEventListener("pointermove", onDrag);
       removeEventListener("pointerup", onUp);
       removeEventListener("pointercancel", onUp);

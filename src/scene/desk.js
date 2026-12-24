@@ -69,7 +69,7 @@ function createMonitor(texture) {
   root.add(screen, bar, led, box(0.13, 0.08, 0.09, BLACK, -0.12, h / 2 + 0.075, 0.0, 0.012));
   root.position.set(0, SCREEN.y, SCREEN.z);
   const pole = group(cyl(0.032, 0.032, 0.75, BLACK, 0.45, TOP + 0.37, -0.82), cyl(0.12, 0.13, 0.025, BLACK, 0.45, TOP + 0.012, -0.82), box(0.62, 0.06, 0.05, BLACK, 0.2, SCREEN.y - 0.05, -0.8, 0.02), box(0.14, 0.14, 0.16, BLACK, 0, SCREEN.y - 0.05, -0.72, 0.01));
-  return group(root, pole);
+  return { root: group(root, pole), screen };
 }
 
 /* ---------- Keyboard and mouse ---------- */
@@ -386,7 +386,7 @@ function createHeadphones() {
 /* ---------- Everything ---------- */
 
 export function createDesk(screenTexture) {
-  const shop = createShop(), keyboard = createKeyboard(), tower = createTower();
+  const shop = createShop(), monitor = createMonitor(screenTexture), keyboard = createKeyboard(), tower = createTower();
   const ducks = [
     { x: -1.15, z: -0.42, yaw: 0.5, size: 1.35 },
     { x: 1.14, z: 0.02, yaw: 0.25, size: 0.8 },
@@ -394,13 +394,13 @@ export function createDesk(screenTexture) {
     { x: 1.86, y: tower.top, z: -0.28, yaw: 0.3, size: 1.1 },
   ].map(createDuck);
   const root = group(
-    createTable(), createMonitor(screenTexture), keyboard.root, createMouse(),
+    createTable(), monitor.root, keyboard.root, createMouse(),
     createSpeaker(-0.7, -0.45, 0.3), createSpeaker(0.72, -0.45, -0.3),
     shop.root, createPrint(), createGrass(), tower.root, createLaptop(), createCharger(), createHeadphones(),
     box(0.5, 0.09, 0.09, BLACK, -0.12, TOP + 0.045, -0.66, 0.012),
     ...ducks.map((d) => d.root));
   return {
-    root, ducks, shop,
+    root, ducks, shop, screen: monitor.screen,
     update(t, dt, hands) {
       keyboard.update(t, dt, hands);
       tower.update(dt);

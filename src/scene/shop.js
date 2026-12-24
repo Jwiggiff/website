@@ -1,10 +1,12 @@
 // The Shopify stop. The LEGO bag comes apart and goes back together as a little
-// shop run for ducks; ask for something and the shop rebuilds itself.
+// shop run by ducks, for ducks. The shopkeeper asks for something, and Sidekick
+// strides over and makes it happen.
 import * as THREE from "three";
 import { bagBricks, GREEN, LIME, WHITE } from "./bag.js";
 import { createBricks, P, pile, PLATE, TALL } from "./bricks.js";
 import { createDuck } from "./duck.js";
-import { box, clamp, damp, fuse, group, lerp } from "./kit.js";
+import { box, canvasTexture, clamp, cyl, damp, fuse, group, lerp, mesh, paint } from "./kit.js";
+import { createSidekick } from "./sidekick.js";
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const W = 21, D = 8, YARD = 13; // the shop's width and depth, and how far out its base goes
@@ -95,7 +97,51 @@ function build(has) {
 }
 
 // Where the bag stands, and the clear patch of desk where it opens up
+// A speech bubble: a solid shape with its words on the front, so it can sit in
+// the scene like everything else.
+function bubble(lines, tail) {
+  const size = 58, pad = 40, { texture, ctx } = canvasTexture(1024, 512), font = `600 ${size}px "Onest Variable"`;
+  ctx.font = font;
+  const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + pad * 2, h = lines.length * size * 1.22 + pad * 1.3, k = 0.00078;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillStyle = "#1c1647";
+  ctx.font = font;
+  ctx.textBaseline = "middle";
+  lines.forEach((l, i) => ctx.fillText(l, pad, h / 2 + (i - (lines.length - 1) / 2) * size * 1.22 + 3));
+  texture.needsUpdate = true;
+  const W2 = (w * k) / 2, H2 = (h * k) / 2, R = 0.03, s = new THREE.Shape();
+  s.moveTo(-W2 + R, -H2);
+  s.lineTo(tail - 0.018, -H2).lineTo(tail - 0.004, -H2 - 0.034).lineTo(tail + 0.018, -H2);
+  s.lineTo(W2 - R, -H2).quadraticCurveTo(W2, -H2, W2, -H2 + R).lineTo(W2, H2 - R).quadraticCurveTo(W2, H2, W2 - R, H2);
+  s.lineTo(-W2 + R, H2).quadraticCurveTo(-W2, H2, -W2, H2 - R).lineTo(-W2, -H2 + R).quadraticCurveTo(-W2, -H2, -W2 + R, -H2);
+  const face = new THREE.PlaneGeometry(W2 * 2 - 0.022, H2 * 2 - 0.022), uv = face.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    const x = face.attributes.position.getX(i) / k + w / 2, y = h / 2 - face.attributes.position.getY(i) / k;
+    uv.setXY(i, x / 1024, 1 - y / 512);
+  }
+  const white = new THREE.MeshBasicMaterial({ color: "#fff", toneMapped: false }), words = new THREE.Mesh(face, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  words.position.z = 0.0125;
+  const root = group(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: false }), white), words);
+  // Scale from the tip of the tail
+  root.children.forEach((c) => (c.position.x -= tail, c.position.y += H2 + 0.034));
+  const pivot = group(root);
+  pivot.visible = false;
+  return pivot;
+}
+
+// What the shopkeeper asks for, in turn. Nothing asked for starts a new day.
+const DAY = [
+  { what: "sale", says: ["How do I sell", "more ducks?"] },
+  { what: "floor", says: ["We’re running", "out of room!"] },
+  { what: "festive", says: ["Can we get ready", "for the holidays?"] },
+  { what: null },
+];
+// Seconds into each request: he's on his way, he's there, he starts, he's finished
+const HEARD = 1.5, THERE = 3.1, WORK = 3.5, PROUD = 5.9, NEXT = 10;
+
 const CLOSED = { x: -0.34, z: -0.42, yaw: 0.35 }, OPEN = { x: -0.86, z: 0.02, yaw: -0.12, size: 1.3 };
+const LOOK = { yaw: -0.3, pitch: -0.3 }; // roughly where the camera is, for bubbles to face
 const MAX = 7; // customers
 
 export function createShop() {
@@ -127,28 +173,105 @@ export function createShop() {
   const LEFT = 0.4, CAME = 0.97; // where on the loop they've paid, and are back for more
   const customers = Array.from({ length: MAX }, (_, i) => ({ at: i / MAX, size: 0, hop: 0 }));
 
-  const root = group(group(bricks.root, lining, ...flock, purchase));
+  /* ---------- The shopkeeper and Sidekick ---------- */
+  const keeper = createDuck({ x: -2.8 * P, y: 0, z: 11 * P, yaw: 0.5, size: 0.5 });
+  const visor = group(cyl(0.05, 0.056, 0.024, GREEN, 0, 0.202, 0.026, 20), cyl(0.05, 0.05, 0.006, GREEN, 0, 0.192, 0.068, 20));
+  keeper.root.children[0].add(visor);
+  const hero = createSidekick(), SMALL = 0.128;
+  const asks = DAY.map((d) => d.says && bubble(d.says, -0.13)), onIt = bubble(["On it!"], 0.02);
+  const talk = [...asks.filter(Boolean), onIt];
+  // Where he waits, where he works from, and where he shows off
+  const spots = [V(23.6, 0, 11), V(3.5, 0, 22), V(18, 0, 19)].map((v) => v.multiplyScalar(P));
+
+  const root = group(group(bricks.root, lining, ...flock, purchase, keeper.root, hero.root, ...talk));
   root.children[0].position.copy(middle);
 
+  let day = 0, beat = 0, here = 0, heading = 0, cast = 0, asked = false;
+  const from = V(0, 0, 0), to = V(0, 0, 0), was = V(0, 0, 0);
   let open = false, turned = 0, stocked = 0, shown = [], time = 0;
   const pose = new THREE.Object3D(), carry = new THREE.Object3D(), spot = V(0, 0, 0), way = V(0, 0, 0);
   const set = (list, i, o) => { for (const m of list) m.setMatrixAt(i, o.matrix); };
   const smooth = (v) => ((v = clamp(v)), v * v * (3 - 2 * v));
 
+  const cheer = () => { for (const c of customers) c.hop ||= 0.001; };
+  // Walk from one spot to the next, bowing out towards the camera on the way
+  const walk = (a, b, k) => {
+    hero.root.position.lerpVectors(from.copy(spots[a]), to.copy(spots[b]), smooth(k));
+    hero.root.position.z += Math.sin(smooth(k) * Math.PI) * 1.5 * P;
+  };
+  const show = (b, on, dt) => {
+    const k = (b.userData.k = damp(b.userData.k ?? 0, on ? 1 : 0, on ? 11 : 16, dt));
+    b.visible = k > 0.02;
+    b.scale.setScalar(k / OPEN.size + Math.sin(k * Math.PI) * 0.12);
+    b.rotation.set(LOOK.pitch, LOOK.yaw - OPEN.yaw, 0, "YXZ");
+  };
+  // One request, start to finish. `beat` is how many seconds in we are.
+  const act = (dt) => {
+    const ready = open && turned > 0.9;
+    here = damp(here, ready ? 1 : 0, ready ? 7 : 14, dt);
+    keeper.root.scale.setScalar(0.5 * here + 1e-4);
+    hero.root.scale.setScalar(SMALL * here + 1e-4);
+    keeper.root.visible = hero.root.visible = here > 0.02;
+    if (!open) {
+      // Packed up. Next time starts from the same shop, with the next request
+      beat = Math.min(beat, asked ? NEXT : 0);
+      for (const b of talk) show(b, false, dt);
+      return;
+    }
+    if (ready && !(bricks.busy && !asked)) beat += dt;
+    if (beat >= NEXT) {
+      beat = 0;
+      asked = false;
+      day = (day + 1) % DAY.length;
+    }
+    const { what } = DAY[day];
+    if (!asked && beat > WORK) {
+      asked = true;
+      if (what) has[what] = true;
+      else for (const k in has) has[k] = false;
+      cheer();
+    }
+    was.copy(hero.root.position);
+    const first = day ? 2 : 0; // he's still out front from the last one
+    if (beat < THERE) walk(first, 1, (beat - HEARD) / (THERE - HEARD));
+    else walk(1, 2, (beat - PROUD) / 1.7);
+    const dx = hero.root.position.x - was.x, dz = hero.root.position.z - was.z, speed = dt ? Math.hypot(dx, dz) / dt : 0;
+    const going = clamp(speed / 0.12), working = beat > THERE && beat < PROUD;
+    // Face where he's going; otherwise the shop while he works, and us when he's done
+    const aim = going > 0.15 ? Math.atan2(dx, dz) : working ? 2.15 : beat < HEARD && beat > 0.3 ? -0.75 : -0.1;
+    let off = aim - heading;
+    off -= Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+    heading += off * (1 - Math.exp(-10 * dt));
+    hero.root.rotation.y = heading;
+    cast = damp(cast, working ? 1 : 0, 9, dt);
+    hero.update(time, dt, going, cast);
+    if (what && beat > 0.15 && beat - dt <= 0.15) keeper.hop();
+    if (what && beat > PROUD - 0.2 && beat - dt <= PROUD - 0.2) keeper.hop();
+    keeper.update(dt);
+    asks.forEach((b, i) => {
+      if (!b) return;
+      b.position.copy(keeper.root.position).y += 0.13;
+      show(b, i === day && beat > 0.25 && beat < THERE + 0.1, dt);
+    });
+    onIt.position.copy(hero.root.position).y += 0.245;
+    show(onIt, !!what && beat > HEARD - 0.1 && beat < THERE, dt);
+  };
+
   return {
     root,
     /** Whether it's a shop at the moment, rather than a bag. */
     get isOpen() { return open; },
-    get busy() { return bricks.busy; },
+    get beat() { return [day, beat]; },
+    hero: hero.root,
     open(yes) { open = yes; },
-    /** Ask for "sale", "floor" or "festive"; nothing at all starts over. */
-    ask(what) {
-      if (what) has[what] = true;
-      else for (const k in has) has[k] = false;
+    /** Someone tapped it. */
+    cheer() {
+      cheer();
+      hero.hop();
     },
-    cheer() { for (const c of customers) c.hop ||= 0.001; },
     update(dt) {
       time += dt;
+      act(dt);
       const { items, goods, crowd } = plan(), wanted = open ? items : bag;
       bricks.become(wanted);
       bricks.update(dt);
@@ -164,8 +287,8 @@ export function createShop() {
       stocked = clamp(stocked + (ready ? dt : -dt * 5) / 0.7);
       let n = 0, sold = 0;
       customers.forEach((c, i) => {
-        const here = open && i < crowd && (ready || c.size > 0.5);
-        c.size = damp(c.size, here ? 1 : 0, here ? 5 : 12, dt);
+        const about = open && i < crowd && (ready || c.size > 0.5);
+        c.size = damp(c.size, about ? 1 : 0, about ? 5 : 12, dt);
         c.at = (c.at + dt * 0.055) % 1;
         if (c.hop) c.hop = c.hop + dt * 2.6 > 1 ? 0 : c.hop + dt * 2.6;
         if (c.size < 0.02) return;
