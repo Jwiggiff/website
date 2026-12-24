@@ -72,7 +72,7 @@ function electric() {
   for (let i = 0; i < 6; i++) root.add(box(0.95, 2.4, 0.7, "#e6e8ee", (i - 2.5) * 1.15, 12.7, 3.5, 0.2));
   for (const [x, y] of [[7, 15.4], [6.2, 6.2]]) root.add(disc(1.35, 1.2, "#4a5068", x, y, 3.1, 16), disc(0.9, 1.7, "#5d647f", x, y, 3.2, 16));
   root.add(tube([[7, 10.6, 2.6], [6.7, 11.6, 4.4]], 0.25, STEEL), ball(0.42, "#e9e4d8", 6.7, 11.7, 4.6));
-  return { root, hold: 71, depth: 4.4 };
+  return { root, hold: 71, depth: 4.4, nut: 76, bridge: 13, face: 3.3 };
 }
 
 function acoustic() {
@@ -90,7 +90,7 @@ function acoustic() {
     box(6, 0.4, 0.7, "#efe6d6", 0, 16.2, 6.1, 0.1),
     cut([[-2.6, 75], [-4.3, 78.4], [-4, 89], [-2.6, 91], [-1.4, 91.6], [0, 92.6], [1.4, 91.6], [2.6, 91], [4, 89], [4.3, 78.4], [2.6, 75]], 3.4, 1.7, 0.3, BLACK, true),
     neck({ from: 34, nut: 75, bridge: 16, z: 5.6, wood: "#7d4630", board: "#39334a", pegs: [[-2.8, 79.6], [-2.8, 83.6], [-2.8, 87.6], [2.8, 87.6], [2.8, 83.6], [2.8, 79.6]] }));
-  return { root, hold: 69, depth: 9.6 };
+  return { root, hold: 69, depth: 9.6, nut: 75, bridge: 16, face: 6 };
 }
 
 // Tripod, post, two padded arms for the body and a yoke for the neck.
@@ -104,12 +104,6 @@ function guitarStand({ hold, depth }) {
       rod([[0, hold + 11.5, -4], [s * 3.6, hold + 11.5, -3.4], [s * 4.4, hold + 11.5, 3]], 1.1, BLACK));
   return root;
 }
-
-const onStand = (guitar) => {
-  guitar.root.position.set(0, 10.8, -1);
-  guitar.root.rotation.x = -0.1;
-  return group(guitar.root, guitarStand(guitar));
-};
 
 /* ---------- Sax ---------- */
 
@@ -182,8 +176,7 @@ function sax() {
   for (const s of [-1, 1]) stand.add(
     rod([[0, 47, -6.4], [s * 4.4, 47.4, -5], [s * 4.8, 48, 0.6]], 0.95, BLACK),
     rod([[0, 9, -8], [s * 5, 6.4, -3], [s * 5.6, 5.6, 4], [s * 5.4, 7.6, 9]], 1, BLACK));
-  root.position.y = 6;
-  return group(root, stand);
+  return { root, stand };
 }
 
 // Hundreds of little parts, so fuse each instrument into one mesh per colour.
@@ -199,16 +192,45 @@ function fuse(root) {
   return group(...[...parts].map(([material, all]) => mesh(mergeGeometries(all), material)));
 }
 
+// Which way a hand points and faces, from its fingers and the back of it
+const aimed = (fingers, back) => {
+  const z = V(...fingers).normalize(), x = V(...back).cross(z).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+};
+const turned = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, "YXZ"));
+
+// How he holds each one, measured from his hips up: `at` is where the point
+// `on` of the instrument goes, and `turn` which way it's turned.
+const guitarHold = (at, face, nut, bridge) => ({
+  on: V(0, 21, 0), at, turn: turned(-0.12, -0.24, 0).multiply(turned(0, 0, 0.42 - Math.PI / 2)),
+  left: { q: aimed([-1, 0.12, -0.3], [0, 0, 1]), at: (fret) => V(8.8, nut - (nut - bridge) * (1 - 2 ** (-(fret - 0.4) / 12)), face + 4.2) },
+  right: { q: aimed([0.62, 0.78, -0.22], [0, 0, 1]), at: (_, hit) => V(-5.4 + hit * 3.4, 13.5 + hit * 0.6, face + 4.6), pole: V(-1, 0.55, -0.1) },
+});
+
 export function createInstruments() {
-  const place = (thing, x, z, turn) => {
-    const root = fuse(thing);
-    root.scale.setScalar(CM);
-    root.position.set(x, 0, z);
-    root.rotation.y = turn;
-    return root;
+  const all = {}, stands = group();
+  const add = (name, { root: thing, stand }, [x, z, turn], perch, tilt, hold) => {
+    const spot = V(x, 0, z), facing = turned(0, turn, 0);
+    const base = fuse(stand), object = fuse(thing);
+    base.position.copy(spot);
+    base.quaternion.copy(facing);
+    const rest = { p: V(...perch).multiplyScalar(CM).applyQuaternion(facing).add(spot), q: facing.clone().multiply(turned(tilt, 0, 0)) };
+    object.position.copy(rest.p);
+    object.quaternion.copy(rest.q);
+    base.scale.setScalar(CM);
+    object.scale.setScalar(CM);
+    stands.add(base);
+    hold.p = hold.on.clone().multiplyScalar(-CM).applyQuaternion(hold.turn).add(hold.at);
+    all[name] = { name, object, spot, rest, hold };
   };
-  return group(
-    place(onStand(electric()), -1.4, 1.2, 0.5),
-    place(sax(), -2.2, 0.92, 0.85),
-    place(onStand(acoustic()), -2.78, 1.12, 0.62));
+  const guitar = (name, g, spot, at) =>
+    add(name, { root: g.root, stand: guitarStand(g) }, spot, [0, 10.8, -1], -0.1, guitarHold(at, g.face, g.nut, g.bridge));
+  guitar("electric", electric(), [-2.0, 1.05, 0.45], V(-0.08, 1.06, 0.34));
+  guitar("acoustic", acoustic(), [-2.85, 0.75, 0.6], V(-0.08, 1.08, 0.37));
+  add("sax", sax(), [2.95, 0.1, 0.5], [0, 6, 0], 0, {
+    on: V(0, 81.8, -21.5), at: V(0, 1.525, 0.245), turn: turned(0.02, 0, -0.16),
+    left: { q: aimed([-1, 0.1, -0.12], [0.1, 0, 1]), at: (_, hit) => V(9.6, 62, 4.4 + hit * 0.7) },
+    right: { q: aimed([1, 0.1, -0.05], [-0.1, 0, 1]), at: (_, hit) => V(-10, 36, 3.6 + hit * 0.7) },
+  });
+  return { root: group(stands, ...Object.values(all).map((i) => i.object)), all };
 }

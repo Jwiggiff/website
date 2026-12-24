@@ -192,10 +192,14 @@ function buildHead() {
     head.add(stroke([[0.06, 0.133], [0.09, 0.14], [0.122, 0.142], [0.154, 0.134], [0.182, 0.116]].map(([x, y]) => onFace(s * x, y, 0.001)),
       [0.013, 0.0165, 0.0165, 0.013, 0.008], LOOK.brow));
 
+  // Eyes shut, for when he's lost in it
+  const lids = group(...[-1, 1].map((s) => tube([-1, -0.5, 0, 0.5, 1].map((t) => onFace(s * 0.112 + t * 0.037, 0.02 + 0.014 * t * t, 0.001)), 0.0055, LOOK.brow)));
+  lids.visible = false;
+  head.add(lids);
   // Mouth closed, corners just turned up
   const lips = [-1, -0.7, -0.35, 0, 0.35, 0.7, 1].map((t) => onFace(t * 0.064, -0.174 + 0.011 * t * t, -0.001));
   head.add(tube(lips, 0.0055, LOOK.mouth), ...[lips[0], lips.at(-1)].map((p) => ball(0.0055, LOOK.mouth, ...p)));
-  return { head, eyes };
+  return { head, eyes, lids };
 }
 
 /* ---------- Arms ---------- */
@@ -219,17 +223,18 @@ function buildArm(side) {
     fore.add(strap, cyl(0.04, 0.042, 0.018, gold, 0, 0.058, FORE - 0.075), cyl(0.033, 0.033, 0.003, paint("#b98b45"), 0, 0.0685, FORE - 0.075));
   }
   const hand = mesh(sculpt(handSdf(side), [-0.13, -0.08, -0.05], [0.13, 0.08, 0.21], 0.0046), SKIN);
-  return { side, upper, fore, hand, shoulder: V(side * 0.285, 1.205, 0), target: V(0, 0, 0) };
+  return { side, upper, fore, hand, shoulder: V(side * 0.285, 1.205, 0), target: V(0, 0, 0), bend: V(0, 0, 0) };
 }
 
+const DOWN = V(0.7, -1, -0.2);
 const to = V(), pole = V(), elbow = V(), wrist = V(), aim = V(), Z = V(0, 0, 1);
 
-function solveArm({ side, shoulder, target, upper, fore, hand }) {
+function solveArm({ side, shoulder, target, upper, fore, hand, bend }) {
   to.copy(target).sub(shoulder);
   const len = Math.min(to.length(), (UPPER + FORE) * 0.995);
   to.normalize();
   const along = (UPPER * UPPER - FORE * FORE + len * len) / (2 * len);
-  pole.set(side * 0.7, -1, -0.2).addScaledVector(to, -pole.dot(to)).normalize();
+  pole.copy(bend).addScaledVector(to, -pole.dot(to)).normalize();
   elbow.copy(shoulder).addScaledVector(to, along).addScaledVector(pole, Math.sqrt(Math.max(0, UPPER * UPPER - along * along)));
   wrist.copy(shoulder).addScaledVector(to, len);
   upper.position.copy(shoulder);
@@ -260,7 +265,7 @@ function buildChair() {
 /* ---------- Assembly ---------- */
 
 export function createJosh() {
-  const { head, eyes } = buildHead();
+  const { head, eyes, lids } = buildHead();
   head.position.copy(HEAD);
   head.scale.setScalar(HEAD_SCALE);
   const body = group(
@@ -294,24 +299,26 @@ export function createJosh() {
       return root.localToWorld(root.worldToLocal(point).applyMatrix4(upright.clone().invert()).applyMatrix4(body.matrix));
     },
     /**
-     * `act` is what the cube wants from him: see cube.js.
+     * `act` is what the cube wants from him: see cube.js. `gig` is what the band
+     * does: see band.js.
      * @returns how hard each hand is pressing, for the keyboard
      */
-    update(t, dt, act) {
-      const lean = act.lean * REACH;
-      body.rotation.x = SLOUCH + lean;
-      const from = V(0, HIP, 0).applyMatrix4(upright), to = V(0, HIP, 0).applyAxisAngle(V(1, 0, 0), SLOUCH + lean);
+    update(t, dt, act, gig) {
+      const lean = act.lean * REACH + gig.lean;
+      body.rotation.set(SLOUCH + lean, 0, gig.sway);
+      const from = V(0, HIP, 0).applyMatrix4(upright), to = V(0, HIP, 0).applyEuler(body.rotation);
       body.position.copy(from).sub(to);
       body.position.y += Math.sin(t * 1.6) * 0.004;
       body.updateMatrix();
       body.updateWorldMatrix(true, false);
       steady.copy(body.matrix).invert().multiply(upright);
       level.setFromAxisAngle(V(1, 0, 0), -lean);
+      gig.follow(body);
 
       const press = arms.map((a) => {
         // Hands hop between keys in small, uneven bursts, with pauses to think.
         const s = a.side, beat = t * 10.5 + (s > 0 ? 1.7 : 0), w = s > 0 ? act.left : act.right;
-        const busy = clamp(Math.sin(t * 0.8) * 3 + Math.sin(t * 0.31) + 2.1) * (act.look > 0.02 ? 0 : 1);
+        const busy = clamp(Math.sin(t * 0.8) * 3 + Math.sin(t * 0.31) + 2.1) * (act.look > 0.02 || gig.away ? 0 : 1);
         const down = Math.abs(Math.sin(beat));
         a.target.set(
           s * 0.15 + Math.sin(beat * 0.37) * 0.032 * busy,
@@ -328,6 +335,16 @@ export function createJosh() {
           a.hand.quaternion.slerp(turned, w);
         }
         a.hand.quaternion.premultiply(level);
+        a.bend.copy(DOWN);
+        a.bend.x *= s;
+        if (gig.away) {
+          // Hands in his lap while he rolls about, then on the instrument
+          const h = s > 0 ? gig.left : gig.right;
+          a.target.lerp(grip.set(s * 0.17, 0.9, 0.33), gig.lap);
+          a.target.lerp(body.worldToLocal(grip.copy(h.at)), h.w);
+          a.hand.quaternion.slerp(turned.copy(body.getWorldQuaternion(turned)).invert().multiply(h.q), h.w);
+          if (h.pole) a.bend.lerp(h.pole, h.w);
+        }
         solveArm(a);
         return { side: s, x: a.target.x, busy, down: 1 - down };
       });
@@ -335,8 +352,14 @@ export function createJosh() {
       const glance = Math.sin(t * 0.43) > 0.86 ? 0.24 : 0, idle = 1 - act.look;
       turn = damp(turn, (Math.sin(t * 0.37) * 0.16 + Math.sin(t * 0.9) * 0.04) * idle - act.lean * 0.2, 4, dt);
       nod = damp(nod, (glance + 0.02) * idle + act.look * 0.4 - lean * 0.8, 5, dt);
-      head.rotation.set(nod + Math.sin(t * 1.6) * 0.006, turn, Math.sin(t * 0.5) * 0.018);
+      if (gig.away) {
+        turn = damp(turn, gig.turn, 9, dt);
+        nod = damp(nod, gig.nod, 14, dt);
+      }
+      head.rotation.set(nod + Math.sin(t * 1.6) * 0.006, turn, Math.sin(t * 0.5) * 0.018 * (1 - gig.lap));
       if (t > blinkAt + 0.15) blinkAt = t + 1.8 + ((t * 7919) % 1) * 3;
+      lids.visible = gig.shut;
+      for (const e of eyes) e.visible = !gig.shut;
       for (const e of eyes) e.scale.y = t > blinkAt ? 0.006 : e.userData.open;
       return press;
     },

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createBand } from "./band.js";
 import { createCube } from "./cube.js";
 import { createDesk } from "./desk.js";
 import { createInstruments } from "./instruments.js";
@@ -21,7 +22,8 @@ const HEAD = [0, 1.75, 1], CLEAR = 0.52; // how far the camera keeps from his he
 // behind him, positive is his right) and elevation `el`, far enough back to fit
 // a `size` of [width, height] on any screen shape. `narrow` is a tighter width
 // for portrait screens, where the edges of the desk can fall away.
-const START = { target: [-0.22, 1.12, 0.26], az: 0.72, el: 0.56, size: [6.9, 5.2], narrow: 6.1 };
+const START = { target: [0, 1.02, 0.2], az: 0.72, el: 0.56, size: [7.2, 5.4], narrow: 6.7 };
+const SHOW = { az: 0.72, el: 0.24, size: [3.4, 2.75], narrow: 2.6 }; // round him while he plays
 const END = { target: [0.1, 1.46, -0.3], az: 0.46, el: 0.36, size: [2.9, 1.98], narrow: 2.15 };
 
 export async function createScene(canvas) {
@@ -44,7 +46,9 @@ export async function createScene(canvas) {
   josh.root.rotation.y = Math.PI;
   const cube = createCube(() => click());
   const instruments = createInstruments();
-  scene.add(desk.root, josh.root, cube.root, instruments);
+  scene.add(desk.root, josh.root, cube.root, instruments.root);
+  const band = createBand(josh, instruments.all, () => audio);
+  scene.add(band.puffs);
   const paintFrame = dress(renderer, scene);
 
   /* ---------- Camera ---------- */
@@ -60,6 +64,7 @@ export async function createScene(canvas) {
   // Wherever he leans, stay out of his head
   const dodge = (clear) => {
     josh.ride(skull.fromArray(HEAD));
+    if (band.busy) josh.head.getWorldPosition(skull);
     const gap = camera.position.distanceTo(skull);
     if (gap < clear) camera.position.sub(skull).multiplyScalar(clear / gap).add(skull);
   };
@@ -70,7 +75,7 @@ export async function createScene(canvas) {
     let fov = FOV;
     if (s > 0) {
       // From here on he carries the camera with him
-      josh.ride(eye.copy(seat)).lerp(seat, 0.6);
+      josh.ride(eye.copy(seat)).lerp(seat, band.busy ? 1 : 0.6);
       const r = 1 - s;
       camera.position.multiplyScalar(r ** 3).addScaledVector(wide, 3 * r * r * s).addScaledVector(round, 3 * r * s * s).addScaledVector(eye, s ** 3);
       target.lerp(ahead, s);
@@ -85,7 +90,21 @@ export async function createScene(canvas) {
       fov = lerp(fov, tall ? 74 : 54, look);
       camera.lookAt(target);
     }
-    wander(smooth((s - 0.45) / 0.4));
+    if (show > 0.001) {
+      // He's playing: go and watch, up and over whatever's in between
+      const k = smooth(show), dist = fit(SHOW);
+      spot.set(Math.sin(SHOW.az) * Math.cos(SHOW.el), Math.sin(SHOW.el), Math.cos(SHOW.az) * Math.cos(SHOW.el)).multiplyScalar(dist);
+      focus.copy(band.stage).setY(1.04);
+      camera.position.lerp(spot.add(focus), k);
+      camera.position.y += Math.sin(k * Math.PI) * 0.5 * s;
+      target.lerp(focus, k);
+      fov = lerp(fov, FOV, k);
+      dodge(CLEAR);
+      camera.lookAt(target);
+    }
+    pivot.copy(middle).lerp(focus, smooth(show));
+    wander(smooth((s - 0.45) / 0.4) * (1 - smooth(show)));
+    if (band.busy) josh.head.visible = camera.position.distanceTo(josh.head.getWorldPosition(skull)) > 0.45;
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -105,19 +124,19 @@ export async function createScene(canvas) {
   // How far the camera has been dragged off the scroll path, in radians, and
   // where it's heading. It orbits the desk; from his seat it looks around instead.
   const drag = { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0, seated: 0, el: 0, from: null, moved: false };
-  const middle = new THREE.Vector3(...MIDDLE), arm = new THREE.Vector3(), polar = new THREE.Spherical(), UP = new THREE.Vector3(0, 1, 0);
+  const middle = new THREE.Vector3(...MIDDLE), pivot = middle.clone(), focus = middle.clone(), arm = new THREE.Vector3(), polar = new THREE.Spherical(), UP = new THREE.Vector3(0, 1, 0);
   const wander = (seated) => {
     drag.seated = seated;
-    polar.setFromVector3(arm.subVectors(camera.position, middle));
+    polar.setFromVector3(arm.subVectors(camera.position, pivot));
     drag.el = Math.PI / 2 - polar.phi;
     if (!drag.yaw && !drag.pitch) return;
     const orbiting = 1 - seated, off = smooth(Math.hypot(drag.yaw, drag.pitch) / 0.7) * orbiting;
     if (orbiting) {
       polar.theta += drag.yaw * orbiting;
       polar.phi = Math.min(1.52, Math.max(0.12, polar.phi - drag.pitch * orbiting));
-      polar.radius = lerp(polar.radius, Math.max(polar.radius, WIDEST), off);
-      camera.position.setFromSpherical(polar).add(middle);
-      target.sub(middle).applyAxisAngle(UP, drag.yaw * orbiting).multiplyScalar(1 - off).add(middle);
+      polar.radius = lerp(polar.radius, Math.max(polar.radius, lerp(WIDEST, 2.4, smooth(show))), off);
+      camera.position.setFromSpherical(polar).add(pivot);
+      target.sub(pivot).applyAxisAngle(UP, drag.yaw * orbiting).multiplyScalar(1 - off).add(pivot);
       dodge(CLEAR * orbiting);
       camera.lookAt(target);
     }
@@ -167,28 +186,38 @@ export async function createScene(canvas) {
 
   /* ---------- Things to tap ---------- */
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), spot = new THREE.Vector3();
-  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }];
+  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }, ...Object.values(instruments.all).map((i) => ({ object: i.object, tune: i.name })), { object: josh.root, him: true }];
   // His head is hidden while we look out of it, but would still catch clicks
   const shown = (o) => !o || (o.visible && shown(o.parent));
   const under = (e) => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     mouse.set((e.clientX / w) * 2 - 1, 1 - (e.clientY / h) * 2);
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects([desk.root, josh.root, cube.root, instruments], true).find((i) => i.object.isMesh && shown(i.object));
-    const toy = toys.find((d) => { let o = hit?.object; while (o && o !== d.object) o = o.parent; return o; });
+    const hit = ray.intersectObjects([desk.root, josh.root, cube.root, instruments.root], true).find((i) => i.object.isMesh && shown(i.object));
+    const toy = toys.find((d) => {
+      if (d.him && !band.live) return false; // only to tell him to stop
+      let o = hit?.object;
+      while (o && o !== d.object) o = o.parent;
+      return o;
+    });
     if (toy || e.pointerType === "mouse") return toy ?? {};
     // Fingers are blunt: take the nearest toy within reach
     let best = {}, near = 24;
     for (const d of toys) {
+      if (d.him) continue;
       d.object.getWorldPosition(spot).project(camera);
       const far = Math.hypot(((spot.x + 1) / 2) * w - e.clientX, ((1 - spot.y) / 2) * h - e.clientY);
       if (spot.z < 1 && far < near) [best, near] = [d, far];
     }
     return best;
   };
-  let audio;
-  const squeak = (pitch) => {
+  let audio, queued = null;
+  const wake = () => {
     audio ??= new AudioContext();
+    if (audio.state !== "running") audio.resume().catch(() => {});
+  };
+  const squeak = (pitch) => {
+    wake();
     const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
     o.type = "triangle";
     [[620, 0], [1250, 0.07], [540, 0.2]].forEach(([f, at], i) => o.frequency[i ? "exponentialRampToValueAtTime" : "setValueAtTime"](f * pitch, t + at));
@@ -212,14 +241,21 @@ export async function createScene(canvas) {
   };
   const onClick = (e) => {
     if (drag.moved) return;
-    const { duck, object } = under(e);
+    const { duck, object, tune, him } = under(e);
     if (duck) {
       duck.hop();
       squeak(1.15 / duck.root.scale.x);
-    } else if (object) {
-      audio ??= new AudioContext();
+    } else if (him) band.stop();
+    else if (object) {
+      wake();
       if (drag.seated > 0.5) release(); // so he looks at it
-      cube.play();
+      // One thing at a time: whatever he's got in his hands goes back first
+      if (tune && !cube.busy) band.play(tune);
+      else if (tune) queued = () => band.play(tune);
+      else if (band.busy) {
+        band.stop();
+        queued = () => cube.play();
+      } else cube.play();
     }
   };
   const onMove = (e) => {
@@ -229,7 +265,7 @@ export async function createScene(canvas) {
 
   /* ---------- Loop ---------- */
   const started = performance.now();
-  let time = 0, previous = started, raf = 0, slow = 0, u = readScroll(), scrolled = u;
+  let show = 0, time = 0, previous = started, raf = 0, slow = 0, u = readScroll(), scrolled = u;
   const step = (dt) => {
     // Reduced motion keeps the scroll-driven camera but stills everything else.
     if (!calm) time += dt;
@@ -237,13 +273,20 @@ export async function createScene(canvas) {
     if (Math.abs(readScroll() - scrolled) > 0.004) {
       scrolled = readScroll();
       if (drag.toYaw || drag.toPitch) release();
+      if (band.live) band.stop(); // moving on
     }
     for (const [is, to] of [["yaw", "toYaw"], ["pitch", "toPitch"]]) {
       drag[is] = damp(drag[is], drag[to], drag.from ? 18 : 6, dt);
       if (Math.abs(drag[is] - drag[to]) < 1e-4) drag[is] = drag[to];
     }
     cube.update(dt);
-    desk.update(time, dt, josh.update(time, dt, cube.act));
+    if (queued && !cube.busy && !band.busy) {
+      queued();
+      queued = null;
+    }
+    band.update(dt);
+    show = band.live ? Math.min(1, show + dt / 2.2) : Math.max(0, show - dt / 1.8);
+    desk.update(time, dt, josh.update(time, dt, cube.act, band.gig));
     place(u);
     desktop.update(time);
     paintFrame(camera, ratio);
@@ -265,6 +308,9 @@ export async function createScene(canvas) {
     step(Math.min(raw, 0.05));
   };
 
+  // No playing on with the phone locked or in another tab
+  const onHide = () => audio && (document.hidden ? audio.suspend() : audio.resume()).catch(() => {});
+  document.addEventListener("visibilitychange", onHide);
   addEventListener("resize", resize);
   addEventListener("click", onClick);
   canvas.addEventListener("pointerdown", onDown);
@@ -276,10 +322,12 @@ export async function createScene(canvas) {
   step(0);
   raf = requestAnimationFrame(loop);
   // For poking at the scene from the console while developing
-  if (import.meta.env.DEV) window.desk = { cube, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
+  if (import.meta.env.DEV) window.desk = { josh, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return () => {
     cancelAnimationFrame(raf);
+    document.removeEventListener("visibilitychange", onHide);
+    audio?.close();
     removeEventListener("resize", resize);
     removeEventListener("click", onClick);
     canvas.removeEventListener("pointerdown", onDown);
