@@ -3,6 +3,7 @@ import { createBand } from "./band.js";
 import { createCube } from "./cube.js";
 import { createContact } from "./contact.js";
 import { createDesk } from "./desk.js";
+import { createHeadphones } from "./headphones.js";
 import { createInstruments } from "./instruments.js";
 import { createJosh } from "./josh.js";
 import { clamp, damp, lerp } from "./kit.js";
@@ -77,7 +78,7 @@ export async function createScene(canvas, on = {}) {
 
   const desktop = createDesktop();
   const sounds = createSounds(on.sound);
-  const desk = createDesk(desktop.texture, sounds.muted);
+  const desk = createDesk(desktop.texture);
   const josh = createJosh();
   josh.root.position.z = 1.03;
   josh.root.rotation.y = Math.PI;
@@ -85,7 +86,10 @@ export async function createScene(canvas, on = {}) {
   const instruments = createInstruments();
   scene.add(desk.root, josh.root, cube.root, instruments.root);
   const band = createBand(josh, instruments.all, () => sounds.audio);
-  scene.add(band.puffs);
+  const headphones = createHeadphones(josh, sounds.muted);
+  scene.add(band.puffs, headphones.root);
+  // Whether he's left his desk
+  const away = () => band.busy || headphones.busy;
   const links = [...(on.links?.() ?? [])];
   const contact = createContact(links);
   desk.screen.add(contact.root);
@@ -105,7 +109,7 @@ export async function createScene(canvas, on = {}) {
   // Wherever he leans, stay out of his head
   const dodge = (clear) => {
     josh.ride(skull.fromArray(HEAD));
-    if (band.busy) josh.head.getWorldPosition(skull);
+    if (away()) josh.head.getWorldPosition(skull);
     const gap = camera.position.distanceTo(skull);
     if (gap < clear) camera.position.sub(skull).multiplyScalar(clear / gap).add(skull);
   };
@@ -118,7 +122,7 @@ export async function createScene(canvas, on = {}) {
     let fov = FOV;
     if (s > 0) {
       // From here on he carries the camera with him
-      josh.ride(eye.copy(seat)).lerp(seat, band.busy ? 1 : 0.6);
+      josh.ride(eye.copy(seat)).lerp(seat, away() ? 1 : 0.6);
       const r = 1 - s;
       camera.position.multiplyScalar(r ** 3).addScaledVector(wide, 3 * r * r * s).addScaledVector(round, 3 * r * s * s).addScaledVector(eye, s ** 3);
       target.lerp(ahead, s);
@@ -149,7 +153,7 @@ export async function createScene(canvas, on = {}) {
     drag.reach = close > 0.5 ? reach : 0;
     pivot.copy(middle).lerp(target, close).lerp(focus, smooth(show));
     wander(smooth((s - 0.45) / 0.4) * (1 - smooth(show)));
-    if (band.busy) josh.head.visible = camera.position.distanceTo(josh.head.getWorldPosition(skull)) > 0.45;
+    if (away()) josh.head.visible = camera.position.distanceTo(josh.head.getWorldPosition(skull)) > 0.45;
     camera.fov = fov;
     // Slide the picture over to make room for the caption
     const w = canvas.clientWidth, h = canvas.clientHeight, tall = camera.aspect < 1, gone = smooth(show);
@@ -247,16 +251,17 @@ export async function createScene(canvas, on = {}) {
 
   /* ---------- Things to tap ---------- */
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), spot = new THREE.Vector3();
-  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }, ...Object.values(instruments.all).map((i) => ({ object: i.object, tune: i.name })), { object: desk.shop.root, shop: true }, { object: desk.headphones.object, mute: true }, { object: josh.root, him: true }];
+  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }, ...Object.values(instruments.all).map((i) => ({ object: i.object, tune: i.name })), { object: desk.shop.root, shop: true }, { object: headphones.object, mute: true }, { object: josh.root, him: true }];
   // His head is hidden while we look out of it, but would still catch clicks
   const shown = (o) => !o || (o.visible && shown(o.parent));
   const under = (e) => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     mouse.set((e.clientX / w) * 2 - 1, 1 - (e.clientY / h) * 2);
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects([desk.root, josh.root, cube.root, instruments.root], true).find((i) => i.object.isMesh && shown(i.object));
+    const hit = ray.intersectObjects([desk.root, josh.root, cube.root, instruments.root, headphones.root], true).find((i) => i.object.isMesh && shown(i.object));
     const toy = toys.find((d) => {
-      if (d.him && !band.live) return false; // only to tell him to stop
+      // Only to tell him to stop, or to take his headphones off
+      if (d.him && !band.live && !headphones.busy && !headphones.on) return false;
       let o = hit?.object;
       while (o && o !== d.object) o = o.parent;
       return o;
@@ -281,13 +286,14 @@ export async function createScene(canvas, on = {}) {
   const mute = (yes) => {
     sounds.mute(yes);
     if (hinting) on.hint?.((hinting = false)); // say what happened instead
-    desk.headphones.wear(yes, calm);
+    // Through his own eyes there is no trip to see, and it would close the contact window
+    headphones.wear(yes, calm || (!away() && !josh.head.visible));
   };
   const play = (tune) => {
     sounds.wake();
     if (sounds.muted) on.sound?.("muted"); // in case they're wondering
     // One thing at a time: whatever he's got in his hands goes back first
-    if (cube.busy) queued = () => band.play(tune);
+    if (cube.busy || headphones.busy) queued = () => band.play(tune);
     else band.play(tune);
   };
   const onClick = (e) => {
@@ -301,7 +307,10 @@ export async function createScene(canvas, on = {}) {
       if (!desk.shop.isOpen) return goTo("shopify");
       desk.shop.cheer();
       sounds.squeak(1.9);
-    } else if (him) band.stop();
+    } else if (him) {
+      if (band.live) band.stop();
+      else mute(!sounds.muted);
+    }
     else if (tune) play(tune);
     else if (object) {
       sounds.wake();
@@ -309,7 +318,8 @@ export async function createScene(canvas, on = {}) {
       if (band.busy) {
         band.stop();
         queued = () => cube.play();
-      } else cube.play();
+      } else if (headphones.busy) queued = () => cube.play();
+      else cube.play();
     }
   };
   const onMove = (e) => {
@@ -336,24 +346,25 @@ export async function createScene(canvas, on = {}) {
       if (Math.abs(drag[is] - drag[to]) < 1e-4) drag[is] = drag[to];
     }
     cube.update(dt);
-    if (queued && !cube.busy && !band.busy) {
+    if (queued && !cube.busy && !away()) {
       queued();
       queued = null;
     }
     band.update(dt);
+    headphones.update(dt, !cube.busy && !band.busy && !queued);
     if (band.playing !== playing) on.show?.((playing = band.playing));
     // The shop's open while we're there, or nearly
     desk.shop.open(u > stops.shopify.from - 0.45 && u < stops.shopify.to + 0.6);
     const id = stopAt(u);
     if (id !== caption) on.stop?.((caption = id));
     show = band.live ? Math.min(1, show + dt / 2.2) : Math.max(0, show - dt / 1.8);
-    const struck = desk.update(time, dt, josh.update(time, dt, cube.act, band.gig, cube.busy || band.busy ? 0 : desk.headphones.hands));
+    const struck = desk.update(time, dt, josh.update(time, dt, cube.act, headphones.busy ? headphones.gig : band.gig));
     place(u);
-    desk.headphones.update(dt, josh.head);
+    headphones.sit();
     // Once we're looking out of his head, they'd be in the way
-    desk.headphones.object.visible = josh.head.visible || camera.position.distanceTo(desk.headphones.object.position) > 0.6;
+    headphones.object.visible = josh.head.visible || camera.position.distanceTo(headphones.object.position) > 0.6;
     if (struck != null) sounds.key(clamp(1.35 - camera.position.distanceTo(keyboardAt) / 6), struck * 0.8);
-    contact.update(dt, u > stops.contact.from - 0.55 && !band.busy, camera, canvas);
+    contact.update(dt, u > stops.contact.from - 0.55 && !away(), camera, canvas);
     desktop.update(time);
     paintFrame(camera, ratio);
   };
@@ -397,7 +408,7 @@ export async function createScene(canvas, on = {}) {
   step(0);
   raf = requestAnimationFrame(loop);
   // For poking at the scene from the console while developing
-  if (import.meta.env.DEV) window.desk = { sounds, josh, desk, stops, TOTAL, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
+  if (import.meta.env.DEV) window.desk = { sounds, headphones, josh, desk, stops, TOTAL, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return {
     /** Before there's been any sound, this starts it. */

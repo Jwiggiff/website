@@ -6,15 +6,14 @@ import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js"
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createDuck } from "./duck.js";
-import { createHeadphones } from "./headphones.js";
 import { createShop } from "./shop.js";
 import { ball, box, clamp, cyl, group, lathe, matte, mesh, paint, random, tube } from "./kit.js";
 import { capsule, ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
 
 export const TOP = 1;
-const BLACK = paint("#3e4765");
-const SOFT = paint("#424b6b");
-const METAL = paint("#495477");
+export const BLACK = paint("#3e4765");
+export const SOFT = paint("#424b6b");
+export const METAL = paint("#495477");
 
 /* ---------- Table ---------- */
 
@@ -373,9 +372,7 @@ function createCharger() {
 
 /* ---------- Everything ---------- */
 
-export function createDesk(screenTexture, quiet) {
-  // Hanging from a hook on the right edge of the desk
-  const headphones = createHeadphones(new THREE.Vector3(2.37, TOP - 0.22, 0.12), { band: BLACK, pads: SOFT, metal: METAL }, quiet);
+export function createDesk(screenTexture) {
   const shop = createShop(), monitor = createMonitor(screenTexture), keyboard = createKeyboard(), tower = createTower();
   const ducks = [
     { x: -1.15, z: -0.42, yaw: 0.5, size: 1.35 },
@@ -386,11 +383,11 @@ export function createDesk(screenTexture, quiet) {
   const root = group(
     createTable(), monitor.root, keyboard.root, createMouse(),
     createSpeaker(-0.7, -0.45, 0.3), createSpeaker(0.72, -0.45, -0.3),
-    shop.root, createPrint(), createGrass(), tower.root, createLaptop(), createCharger(), headphones.root,
+    shop.root, createPrint(), createGrass(), tower.root, createLaptop(), createCharger(),
     box(0.5, 0.09, 0.09, BLACK, -0.12, TOP + 0.045, -0.66, 0.012),
     ...ducks.map((d) => d.root));
   return {
-    root, ducks, shop, headphones, screen: monitor.screen,
+    root, ducks, shop, screen: monitor.screen,
     /** @returns how far across the key he just hit is, or null */
     update(t, dt, hands) {
       const struck = keyboard.update(t, dt, hands);

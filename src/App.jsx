@@ -12,9 +12,9 @@ const LINKS = [
 
 // What it says while he plays
 const TUNES = {
-  acoustic: { name: "Acoustic guitar", about: "I play guitar. This is the quiet one." },
-  electric: { name: "Electric guitar", about: "Same strings, louder. Sorry to the neighbours." },
-  sax: { name: "Tenor sax", about: "I also play tenor sax. There is no quiet one." },
+  acoustic: { name: "Acoustic guitar", about: "I’ve been playing guitar for over ten years: lots of folk, rock and R&B." },
+  electric: { name: "Electric guitar", about: "Over ten years of folk, rock and R&B, now with an amp. Sorry to the neighbours." },
+  sax: { name: "Tenor sax", about: "I learned in high school and never quite stopped. Mostly jazz, musical theatre pit bands, and rock with horns, like Chicago." },
 };
 
 const LABELS = { waiting: "Tap for sound", on: "Sound on", muted: "Headphones on, sound off" };
