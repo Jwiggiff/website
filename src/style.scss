@@ -76,21 +76,31 @@ p { font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.5; text-wrap: pretty;
   position: fixed;
   top: max(0.75rem, env(safe-area-inset-top));
   right: max(0.75rem, env(safe-area-inset-right));
-  width: 2.75rem;
+  display: flex;
+  align-items: center;
   height: 2.75rem;
-  padding: 0.7rem;
+  padding: 0 0.7rem;
   border: 0;
-  border-radius: 50%;
-  background: rgb(7 12 32 / 0.45);
-  color: #a5b2e0;
+  border-radius: 1.4rem;
+  background: rgb(7 12 32 / 0.6);
+  color: #dfe5ff;
+  font: 600 0.95rem "Onest Variable", system-ui, sans-serif;
   cursor: pointer;
   visibility: hidden;
   -webkit-tap-highlight-color: transparent;
   .ready & { visibility: visible; }
-  &:hover, &[aria-pressed="true"] { color: #fff; }
+  &:hover { background: rgb(7 12 32 / 0.85); }
   &:focus-visible { outline: 3px solid #ffd23f; }
-  svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  svg { display: block; width: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
   path[fill] { stroke: none; }
+
+  // Says what it is whenever that changes, then tucks itself away
+  span { overflow: hidden; white-space: nowrap; max-width: 0; opacity: 0; animation: say 4s; }
+  &:hover span, &:focus-visible span, &.hint span { max-width: 16rem; opacity: 1; margin: 0 0.5rem 0 0.3rem; animation: none; }
+}
+@keyframes say {
+  0%, 100% { max-width: 0; opacity: 0; margin: 0; }
+  8%, 90% { max-width: 16rem; opacity: 1; margin: 0 0.5rem 0 0.3rem; }
 }
 
 /* ---------- Links on the monitor ---------- */

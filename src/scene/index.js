@@ -57,7 +57,8 @@ function through(xs, ys, x) {
 /**
  * Draws the scene and runs the tour. `on.stop(id)` is called as each stop comes
  * up and `on.show(name)` when he picks up an instrument, or null when he's done.
- * `on.sound(on)` says whether there's anything to hear. `on.height(id)`
+ * `on.sound(state)` is "waiting", "on" or "muted";
+ * `on.hint(over)` is for when the mouse is over the headphones. `on.height(id)`
  * should say how tall a caption is, and `on.links()` give the links to lay over
  * the ones on the monitor.
  */
@@ -75,11 +76,11 @@ export async function createScene(canvas, on = {}) {
   const scene = new THREE.Scene();
 
   const desktop = createDesktop();
-  const desk = createDesk(desktop.texture);
+  const sounds = createSounds(on.sound);
+  const desk = createDesk(desktop.texture, sounds.muted);
   const josh = createJosh();
   josh.root.position.z = 1.03;
   josh.root.rotation.y = Math.PI;
-  const sounds = createSounds(on.sound);
   const cube = createCube((time) => sounds.turn(time));
   const instruments = createInstruments();
   scene.add(desk.root, josh.root, cube.root, instruments.root);
@@ -246,7 +247,7 @@ export async function createScene(canvas, on = {}) {
 
   /* ---------- Things to tap ---------- */
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), spot = new THREE.Vector3();
-  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }, ...Object.values(instruments.all).map((i) => ({ object: i.object, tune: i.name })), { object: desk.shop.root, shop: true }, { object: josh.root, him: true }];
+  const toys = [...desk.ducks.map((d) => ({ object: d.root, duck: d })), { object: cube.cube }, ...Object.values(instruments.all).map((i) => ({ object: i.object, tune: i.name })), { object: desk.shop.root, shop: true }, { object: desk.headphones.object, mute: true }, { object: josh.root, him: true }];
   // His head is hidden while we look out of it, but would still catch clicks
   const shown = (o) => !o || (o.visible && shown(o.parent));
   const under = (e) => {
@@ -271,20 +272,28 @@ export async function createScene(canvas, on = {}) {
     }
     return best;
   };
-  let queued = null;
+  let queued = null, hinting = false;
   const goTo = (id) => {
     const { from, to } = stops[id], top = ((from + Math.min(0.3, (to - from) / 2)) / TOTAL) * (document.documentElement.scrollHeight - innerHeight);
     scrollTo({ top, behavior: calm ? "auto" : "smooth" });
   };
+  // The headphones and the button on the page are the same switch
+  const mute = (yes) => {
+    sounds.mute(yes);
+    if (hinting) on.hint?.((hinting = false)); // say what happened instead
+    desk.headphones.wear(yes, calm);
+  };
   const play = (tune) => {
     sounds.wake();
+    if (sounds.muted) on.sound?.("muted"); // in case they're wondering
     // One thing at a time: whatever he's got in his hands goes back first
     if (cube.busy) queued = () => band.play(tune);
     else band.play(tune);
   };
   const onClick = (e) => {
     if (drag.moved || e.target !== canvas) return;
-    const { duck, object, tune, him, shop } = under(e);
+    const { duck, object, tune, him, shop, mute: cans } = under(e);
+    if (cans) return mute(!sounds.muted);
     if (duck) {
       duck.hop();
       sounds.squeak(1.15 / duck.root.scale.x);
@@ -305,7 +314,9 @@ export async function createScene(canvas, on = {}) {
   };
   const onMove = (e) => {
     if (e.pointerType === "touch" || drag.from) return;
-    document.body.style.cursor = e.target !== canvas ? "" : under(e).object ? "pointer" : "grab";
+    const toy = e.target === canvas ? under(e) : {};
+    document.body.style.cursor = e.target !== canvas ? "" : toy.object ? "pointer" : "grab";
+    if (!!toy.mute !== hinting) on.hint?.((hinting = !!toy.mute));
   };
 
   /* ---------- Loop ---------- */
@@ -336,8 +347,11 @@ export async function createScene(canvas, on = {}) {
     const id = stopAt(u);
     if (id !== caption) on.stop?.((caption = id));
     show = band.live ? Math.min(1, show + dt / 2.2) : Math.max(0, show - dt / 1.8);
-    const struck = desk.update(time, dt, josh.update(time, dt, cube.act, band.gig));
+    const struck = desk.update(time, dt, josh.update(time, dt, cube.act, band.gig, cube.busy || band.busy ? 0 : desk.headphones.hands));
     place(u);
+    desk.headphones.update(dt, josh.head);
+    // Once we're looking out of his head, they'd be in the way
+    desk.headphones.object.visible = josh.head.visible || camera.position.distanceTo(desk.headphones.object.position) > 0.6;
     if (struck != null) sounds.key(clamp(1.35 - camera.position.distanceTo(keyboardAt) / 6), struck * 0.8);
     contact.update(dt, u > stops.contact.from - 0.55 && !band.busy, camera, canvas);
     desktop.update(time);
@@ -386,7 +400,11 @@ export async function createScene(canvas, on = {}) {
   if (import.meta.env.DEV) window.desk = { sounds, josh, desk, stops, TOTAL, cube, band, instruments, drag, step, scene, camera, renderer, draw: () => paintFrame(camera, ratio), stop: () => cancelAnimationFrame(raf) };
 
   return {
-    toggleSound: sounds.toggle,
+    /** Before there's been any sound, this starts it. */
+    toggleSound() {
+      if (sounds.state === "waiting") sounds.wake();
+      else mute(!sounds.muted);
+    },
     dispose() {
       cancelAnimationFrame(raf);
       document.removeEventListener("visibilitychange", onHide);

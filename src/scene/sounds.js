@@ -10,11 +10,15 @@ const TAKES = {
 };
 const REMEMBER = "muted";
 
-/** `onChange(on)` is told whenever sound starts or stops being audible. */
+/**
+ * `onChange(state)` is told when that's "waiting" (for the browser to allow
+ * sound), "on" or "muted".
+ */
 export function createSounds(onChange) {
-  let audio, out, takes, muted = false, last = {}, quiet = 0;
+  let audio, out, muffle, takes, muted = false, last = {}, quiet = 0;
   try { muted = localStorage.getItem(REMEMBER) === "yes"; } catch { /* private browsing */ }
-  const tell = () => onChange?.(!muted && audio?.state === "running");
+  const state = () => (muted ? "muted" : audio?.state === "running" ? "on" : "waiting");
+  const tell = () => onChange?.(state());
 
   // Browsers only allow sound once someone has tapped, clicked or pressed a key
   const wake = () => {
@@ -24,7 +28,9 @@ export function createSounds(onChange) {
       audio = new AudioContext();
       out = audio.out = audio.createGain();
       out.gain.value = muted ? 0 : 1;
-      out.connect(audio.destination);
+      muffle = audio.createBiquadFilter();
+      muffle.frequency.value = muted ? 300 : 20000;
+      out.connect(muffle).connect(audio.destination);
       audio.onstatechange = tell;
       const bytes = Uint8Array.from(atob(bank.slice(bank.indexOf(",") + 1)), (c) => c.charCodeAt(0));
       audio.decodeAudioData(bytes.buffer).then((b) => (takes = b)).catch(() => {});
@@ -55,15 +61,23 @@ export function createSounds(onChange) {
   };
   const vary = (by) => 1 + (Math.random() - 0.5) * by;
 
+  tell();
   return {
     wake,
     get audio() { return audio; },
-    toggle() {
-      const on = !muted && audio?.state === "running";
-      muted = on;
+    get muted() { return muted; },
+    get state() { return state(); },
+    /** Muffled and then gone, like headphones going on; or the other way round. */
+    mute(yes) {
+      muted = yes;
       wake();
-      out.gain.setTargetAtTime(muted ? 0 : 1, audio.currentTime, 0.02);
-      try { localStorage.setItem(REMEMBER, muted ? "yes" : "no"); } catch { /* fine */ }
+      const t = audio.currentTime;
+      muffle.frequency.cancelScheduledValues(t);
+      muffle.frequency.setValueAtTime(yes ? 20000 : 300, t);
+      muffle.frequency.exponentialRampToValueAtTime(yes ? 300 : 20000, t + 0.4);
+      out.gain.cancelScheduledValues(t);
+      out.gain.setTargetAtTime(yes ? 0 : 1, t + (yes ? 0.15 : 0), 0.08);
+      try { localStorage.setItem(REMEMBER, yes ? "yes" : "no"); } catch { /* fine */ }
       tell();
     },
     /** A key going down and coming up. `near` is 0 (far away) to 1 (right there). */

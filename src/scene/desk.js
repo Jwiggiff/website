@@ -6,6 +6,7 @@ import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js"
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createDuck } from "./duck.js";
+import { createHeadphones } from "./headphones.js";
 import { createShop } from "./shop.js";
 import { ball, box, clamp, cyl, group, lathe, matte, mesh, paint, random, tube } from "./kit.js";
 import { capsule, ellipsoid, sculpt, smax, smin, touch } from "./sdf.js";
@@ -370,26 +371,11 @@ function createCharger() {
   return root;
 }
 
-function createHeadphones() {
-  // Hanging from a hook on the right edge of the desk
-  const arc = Array.from({ length: 13 }, (_, i) => {
-    const a = (i / 12) * Math.PI;
-    return [0, Math.sin(a) * 0.23, Math.cos(a) * 0.19];
-  });
-  const root = group(tube(arc, 0.022, BLACK), box(0.14, 0.02, 0.05, METAL, 0.05, 0.19, 0, 0.006));
-  for (const s of [-1, 1]) {
-    const cup = cyl(0.09, 0.09, 0.05, BLACK, 0, -0.04, s * 0.19), pad = mesh(new THREE.TorusGeometry(0.062, 0.028, 6, 15), SOFT, 0, -0.04, s * 0.155);
-    cup.rotation.x = Math.PI / 2;
-    root.add(cup, pad);
-  }
-  root.position.set(2.37, TOP - 0.22, 0.12);
-  root.rotation.y = Math.PI;
-  return root;
-}
-
 /* ---------- Everything ---------- */
 
-export function createDesk(screenTexture) {
+export function createDesk(screenTexture, quiet) {
+  // Hanging from a hook on the right edge of the desk
+  const headphones = createHeadphones(new THREE.Vector3(2.37, TOP - 0.22, 0.12), { band: BLACK, pads: SOFT, metal: METAL }, quiet);
   const shop = createShop(), monitor = createMonitor(screenTexture), keyboard = createKeyboard(), tower = createTower();
   const ducks = [
     { x: -1.15, z: -0.42, yaw: 0.5, size: 1.35 },
@@ -400,11 +386,11 @@ export function createDesk(screenTexture) {
   const root = group(
     createTable(), monitor.root, keyboard.root, createMouse(),
     createSpeaker(-0.7, -0.45, 0.3), createSpeaker(0.72, -0.45, -0.3),
-    shop.root, createPrint(), createGrass(), tower.root, createLaptop(), createCharger(), createHeadphones(),
+    shop.root, createPrint(), createGrass(), tower.root, createLaptop(), createCharger(), headphones.root,
     box(0.5, 0.09, 0.09, BLACK, -0.12, TOP + 0.045, -0.66, 0.012),
     ...ducks.map((d) => d.root));
   return {
-    root, ducks, shop, screen: monitor.screen,
+    root, ducks, shop, headphones, screen: monitor.screen,
     /** @returns how far across the key he just hit is, or null */
     update(t, dt, hands) {
       const struck = keyboard.update(t, dt, hands);

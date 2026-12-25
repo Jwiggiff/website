@@ -300,10 +300,10 @@ export function createJosh() {
     },
     /**
      * `act` is what the cube wants from him: see cube.js. `gig` is what the band
-     * does: see band.js.
+     * does: see band.js. `ears` is how much his hands are up at his headphones.
      * @returns how hard each hand is pressing, for the keyboard
      */
-    update(t, dt, act, gig) {
+    update(t, dt, act, gig, ears = 0) {
       const lean = act.lean * REACH + gig.lean;
       body.rotation.set(SLOUCH + lean, 0, gig.sway);
       const from = V(0, HIP, 0).applyMatrix4(upright), to = V(0, HIP, 0).applyEuler(body.rotation);
@@ -318,7 +318,7 @@ export function createJosh() {
       const press = arms.map((a) => {
         // Hands hop between keys in small, uneven bursts, with pauses to think.
         const s = a.side, beat = t * 10.5 + (s > 0 ? 1.7 : 0), w = s > 0 ? act.left : act.right;
-        const busy = clamp(Math.sin(t * 0.8) * 3 + Math.sin(t * 0.31) + 2.1) * (act.look > 0.02 || gig.away ? 0 : 1);
+        const busy = clamp(Math.sin(t * 0.8) * 3 + Math.sin(t * 0.31) + 2.1) * (act.look > 0.02 || gig.away || ears > 0.02 ? 0 : 1);
         const down = Math.abs(Math.sin(beat));
         a.target.set(
           s * 0.15 + Math.sin(beat * 0.37) * 0.032 * busy,
@@ -344,6 +344,15 @@ export function createJosh() {
           a.target.lerp(body.worldToLocal(grip.copy(h.at)), h.w);
           a.hand.quaternion.slerp(turned.copy(body.getWorldQuaternion(turned)).invert().multiply(h.q), h.w);
           if (h.pole) a.bend.lerp(h.pole, h.w);
+        }
+        if (ears) {
+          // Up and round to the sides of his head, palms in
+          grip.set(s * 0.52, -0.1, 0.02).applyMatrix4(head.matrix);
+          grip.x += s * Math.sin(ears * Math.PI) * 0.12;
+          a.target.lerp(grip, ears);
+          a.hand.quaternion.slerp(turned.setFromEuler(tilt.set(-1.25, 0, -s * 1.5, "YXZ")), ears);
+          tilt.order = "XYZ";
+          a.bend.lerp(grip.set(s * 0.9, -0.5, 0.25), ears);
         }
         solveArm(a);
         return { side: s, x: a.target.x, busy, down: 1 - down };

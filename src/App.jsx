@@ -17,14 +17,17 @@ const TUNES = {
   sax: { name: "Tenor sax", about: "I also play tenor sax. There is no quiet one." },
 };
 
+const LABELS = { waiting: "Tap for sound", on: "Sound on", muted: "Headphones on, sound off" };
+
 export default function App() {
   const canvas = useRef(null), made = useRef(null), links = useRef(null);
-  const [status, setStatus] = useState("loading"), [at, setAt] = useState("hello"), [playing, setPlaying] = useState(null), [sound, setSound] = useState(false);
+  const [status, setStatus] = useState("loading"), [at, setAt] = useState("hello"), [playing, setPlaying] = useState(null), [sound, setSound] = useState({ state: "waiting", at: 0 }), [hint, setHint] = useState(false);
 
   useEffect(() => {
     let live = true, scene;
     const on = {
-      stop: setAt, show: setPlaying, sound: setSound,
+      stop: setAt, show: setPlaying, hint: setHint,
+      sound: (state) => setSound({ state, at: performance.now() }), // `at` shows the label again
       height: (id) => document.getElementById(id)?.offsetHeight,
       links: () => links.current.querySelectorAll("a"),
     };
@@ -66,10 +69,16 @@ export default function App() {
           <p>{about}</p>
         </section>
       ))}
-      <button type="button" className="sound" aria-label="Sound" aria-pressed={sound} onClick={() => made.current?.toggleSound()}>
+      <button type="button" className={hint ? "sound hint" : "sound"} onClick={() => made.current?.toggleSound()}>
+        <span key={sound.at} aria-live="polite">{hint ? (sound.state === "muted" ? "Headphones off: unmute" : "Headphones on: mute") : LABELS[sound.state]}</span>
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
-          <path d={sound ? "M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" : "M15.5 9.5l5 5M20.5 9.5l-5 5"} />
+          {sound.state === "muted" ? <>
+            <path d="M4.5 15v-2.5a7.5 7.5 0 0 1 15 0V15" />
+            <path d="M3.5 14h3.5v6H5.5a2 2 0 0 1-2-2zM20.5 14H17v6h1.5a2 2 0 0 0 2-2z" fill="currentColor" />
+          </> : <>
+            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+            <path d={sound.state === "on" ? "M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8" : "M15.5 9.5l5 5M20.5 9.5l-5 5"} />
+          </>}
         </svg>
       </button>
       {/* Drawn on the monitor; these sit invisibly on top. See contact.js */}
