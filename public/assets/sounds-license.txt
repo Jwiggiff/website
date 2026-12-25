@@ -1,8 +1,7 @@
 Sounds used on this site
 
-- Key presses and releases (`uhk-soft`), and the snap of a cube turn (`hi75-soft`
-  slowed down, with some of `popper-dice`), are from
-  [button-sounds](https://github.com/joshwcomeau/button-sounds):
+- Key presses and releases (`uhk-soft`) are from button-sounds:
+  https://github.com/joshwcomeau/button-sounds
 
   MIT License. Copyright (c) 2026-present Josh Comeau
 
@@ -12,4 +11,5 @@ Sounds used on this site
 
   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-- The slide of a cube turn (`foley-plastic-slide`) is from SFX Kit by Wyzowl, CC0 1.0.
+- The turns of the cube are from "cube solving.wav" by Firecat_the_potato_YT
+  (https://freesound.org/s/544358/), CC0 1.0.

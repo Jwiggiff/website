@@ -1,12 +1,12 @@
 // Everything you can hear, apart from the tunes: see tunes.js for those.
 import bank from "./sounds/bank.wav?inline";
 
-// Where each take is in the bank: [start, length], in seconds
+// Where each take is in the bank: [start, length], in seconds.
+// Turns of the cube also have how far in they snap into place
 const TAKES = {
   press: [[0, 0.075], [0.085, 0.075], [0.1699, 0.075], [0.2549, 0.075], [0.3398, 0.075], [0.4248, 0.075]],
   release: [[0.5098, 0.06], [0.5797, 0.06], [0.6498, 0.06], [0.7198, 0.06], [0.7897, 0.06], [0.8598, 0.06]],
-  slide: [[0.9297, 0.29]],
-  snap: [[1.2297, 0.1087], [1.3485, 0.1087], [1.4672, 0.1087], [1.586, 0.1087], [1.7047, 0.1087]],
+  turn: [[0.9297, 0.28, 0.1485], [1.2197, 0.19, 0.1019], [1.4198, 0.15, 0.0389], [1.5797, 0.21, 0.0633], [1.7997, 0.23, 0.0873], [2.0398, 0.25, 0.0685], [2.2997, 0.16, 0.0395]],
 };
 const REMEMBER = "muted";
 
@@ -34,23 +34,24 @@ export function createSounds(onChange) {
   const ready = () => takes && !muted && audio.state === "running";
 
   // One take of a sound, never the same one twice running
-  const take = (name, { at = audio.currentTime, loud, rate = 1, pan = 0, for: length }) => {
+  const take = (name, { at = audio.currentTime, loud, rate = 1, pan = 0, snap }) => {
     const all = TAKES[name];
     let i = Math.floor(Math.random() * all.length);
     if (i === last[name]) i = (i + 1) % all.length;
     last[name] = i;
-    const [from, whole] = all[i], s = audio.createBufferSource(), g = audio.createGain(), p = audio.createStereoPanner();
+    const [from, whole, peak] = all[i], s = audio.createBufferSource(), g = audio.createGain(), p = audio.createStereoPanner();
     s.buffer = takes;
     s.playbackRate.value = rate;
     g.gain.value = loud;
     p.pan.value = pan;
-    if (length) {
+    // Line the snap up with `snap`, skipping the very start if there isn't time for it
+    const wait = snap === undefined ? 0 : snap - at - peak / rate, skip = Math.max(0, -wait) * rate;
+    if (skip) {
       g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(loud, at + length * 0.35);
-      g.gain.linearRampToValueAtTime(0, at + length);
+      g.gain.linearRampToValueAtTime(loud, at + 0.008);
     }
     s.connect(g).connect(p).connect(out);
-    s.start(at, from, whole);
+    s.start(at + Math.max(0, wait), from + skip, whole - skip);
   };
   const vary = (by) => 1 + (Math.random() - 0.5) * by;
 
@@ -74,12 +75,11 @@ export function createSounds(onChange) {
       take("press", { at, loud, rate: vary(0.12), pan });
       take("release", { at: at + 0.06 + Math.random() * 0.04, loud: loud * 0.7, rate: vary(0.12), pan });
     },
-    /** One turn of the cube: plastic sliding for as long as it takes, then a snap. */
+    /** One turn of the cube, landing as the turn does. */
     turn(time) {
       if (!ready()) return;
-      const at = audio.currentTime, loud = vary(0.3);
-      take("slide", { at, loud: 0.05 * loud, rate: vary(0.2), for: time });
-      take("snap", { at: at + time * 0.92, loud: 0.24 * loud, rate: vary(0.12) });
+      const at = audio.currentTime;
+      take("turn", { at, snap: at + time * 0.92, loud: 0.21 * vary(0.3), rate: vary(0.1) });
     },
     /** A rubber duck. */
     squeak(pitch) {
